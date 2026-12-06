@@ -148,11 +148,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 97d5701c01c16d24f9fa3742d461a881, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  roomPrefab: {fileID: 6848839550825714535, guid: 786971856302ff34b8ad1db5515504cd, type: 3}
+  startingRoomPrefab: {fileID: 5927396610951683096, guid: 9e2c28fe59182de4cb246dc915f0f3b5, type: 3}
+  roomPrefabs:
+  - {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
+  - {fileID: 5927396610951683096, guid: 8f01bf209fa2f1a478feb0330f5d45c1, type: 3}
+  - {fileID: 5927396610951683096, guid: 89849873cb2a7f84b83ade029b5ac94c, type: 3}
+  teleportationRoomPrefab: {fileID: 5927396610951683096, guid: b67882f905b36f4479b5b4470137bac0, type: 3}
   horizontalCorridorPrefab: {fileID: 6848839550825714535, guid: e97a615f836310b439057f6f96a4d6e1, type: 3}
   verticalCorridorPrefab: {fileID: 6848839550825714535, guid: 017e79d00d20057429ed8702965ee838, type: 3}
-  minRooms: 10
-  maxRooms: 30
+  minRooms: 5
+  maxRooms: 7
+  maxRoomDistanceFromStart: 4
+  gridSizeX: 10
+  gridSizeY: 10
+  extraConnectionChance: 33.8
 --- !u!4 &939637393
 Transform:
   m_ObjectHideFlags: 0
@@ -229,7 +238,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 75.06938
+  orthographic size: 65.80499
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
