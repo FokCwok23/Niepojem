@@ -1,33 +1,39 @@
+
 using UnityEngine;
 
 public class Room : MonoBehaviour
 {
-    [SerializeField] GameObject topDoor;
-    [SerializeField] GameObject bottomDoor;
-    [SerializeField] GameObject leftDoor;
-    [SerializeField] GameObject rightDoor;
+    public Vector2Int RoomIndex;
 
-    public Vector2Int RoomIndex { get; set; }
+    [Header("Horizontal Walls")]
+    [SerializeField] GameObject topMiddle;
+    [SerializeField] GameObject bottomMiddle;
 
-    public void OpenDoor(Vector2Int direction)
+    [Header("Vertical Walls")]
+    [SerializeField] GameObject leftMiddle;
+    [SerializeField] GameObject rightMiddle;
+
+    public void OpenWall(Vector2Int direction)
     {
+        GameObject wallPart = null;
+
         if (direction == Vector2Int.up)
+            wallPart = topMiddle;
+        else if (direction == Vector2Int.down)
+            wallPart = bottomMiddle;
+        else if (direction == Vector2Int.left)
+            wallPart = leftMiddle;
+        else if (direction == Vector2Int.right)
+            wallPart = rightMiddle;
+
+        if (wallPart != null)
         {
-            topDoor.SetActive(true);
+            wallPart.SetActive(false);
+            Debug.Log("Otwarto ścianę: " + direction);
         }
-        if (direction == Vector2Int.down)
+        else
         {
-            bottomDoor.SetActive(true);
-        }
-        if (direction == Vector2Int.left)
-        {
-            leftDoor.SetActive(true);
-        }
-        if (direction == Vector2Int.right)
-        {
-            rightDoor.SetActive(true);
+            Debug.LogError("Nie przypisano fragmentu ściany: " + direction);
         }
     }
-    
-    
 }

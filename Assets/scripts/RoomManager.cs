@@ -17,12 +17,7 @@ public class RoomManager : MonoBehaviour
     [SerializeField] GameObject horizontalCorridorPrefab;
     [SerializeField] GameObject verticalCorridorPrefab;
 
-    [Header("Door Prefabs")]
-    [SerializeField] GameObject TopDoor;
-    [SerializeField] GameObject BottomDoor;
-    [SerializeField] GameObject LeftDoor;
-    [SerializeField] GameObject RightDoor;
-
+    
     [Header("Room Settings")]
     [SerializeField] int minRooms = 5;
     [SerializeField] int maxRooms = 15;
@@ -512,74 +507,42 @@ public class RoomManager : MonoBehaviour
     // DOORS
     // ==========================================
 
-    private void GenerateDoors()
+   
+
+
+void GenerateDoors()
+{
+    foreach (GameObject roomObject in roomObjects)
     {
-        int doorsCreated = 0;
+        Room room = roomObject.GetComponent<Room>();
 
-        foreach (GameObject room in roomObjects)
+        if (room == null)
+            continue;
+
+        Vector2Int roomIndex = room.RoomIndex;
+
+        Vector2Int[] directions =
         {
-            Vector2Int roomIndex = room.GetComponent<Room>().RoomIndex;
-            Vector3 roomPosition = room.transform.position;
+            Vector2Int.up,
+            Vector2Int.down,
+            Vector2Int.left,
+            Vector2Int.right
+        };
 
-            // GÓRA
-            if (IsInsideGrid(roomIndex + Vector2Int.up) &&
-                roomGrid[roomIndex.x, roomIndex.y + 1] == CORRIDOR &&
-                TopDoor != null)
+        foreach (Vector2Int direction in directions)
+        {
+            Vector2Int corridorIndex = roomIndex + direction;
+
+            if (IsInsideGrid(corridorIndex) &&
+                roomGrid[corridorIndex.x, corridorIndex.y] == CORRIDOR)
             {
-                Instantiate(
-                    TopDoor,
-                    roomPosition + Vector3.up * (roomHeight / 2f),
-                    Quaternion.identity
-                );
-
-                doorsCreated++;
-            }
-
-            // DÓŁ
-            if (IsInsideGrid(roomIndex + Vector2Int.down) &&
-                roomGrid[roomIndex.x, roomIndex.y - 1] == CORRIDOR &&
-                BottomDoor != null)
-            {
-                Instantiate(
-                    BottomDoor,
-                    roomPosition + Vector3.down * (roomHeight / 2f),
-                    Quaternion.identity
-                );
-
-                doorsCreated++;
-            }
-
-            // LEWO
-            if (IsInsideGrid(roomIndex + Vector2Int.left) &&
-                roomGrid[roomIndex.x - 1, roomIndex.y] == CORRIDOR &&
-                LeftDoor != null)
-            {
-                Instantiate(
-                    LeftDoor,
-                    roomPosition + Vector3.left * (roomWidth / 2f),
-                    Quaternion.identity
-                );
-
-                doorsCreated++;
-            }
-
-            // PRAWO
-            if (IsInsideGrid(roomIndex + Vector2Int.right) &&
-                roomGrid[roomIndex.x + 1, roomIndex.y] == CORRIDOR &&
-                RightDoor != null)
-            {
-                Instantiate(
-                    RightDoor,
-                    roomPosition + Vector3.right * (roomWidth / 2f),
-                    Quaternion.identity
-                );
-
-                doorsCreated++;
+                Debug.Log("ZNALEZIONO KORYTARZ przy pokoju: " + roomIndex);
+                room.OpenWall(direction);
             }
         }
-
-        Debug.Log("Utworzono drzwi: " + doorsCreated);
     }
+}
+
 
     // ==========================================
     // FINISH GENERATION
