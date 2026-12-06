@@ -690,6 +690,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 26fc1e2f8da3d354293e5cd2074f6b1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  topDoor: {fileID: 4756705833738986789}
+  bottomDoor: {fileID: 1915435217748048103}
+  leftDoor: {fileID: 6462010719878932376}
+  rightDoor: {fileID: 4477869939427912309}
 --- !u!1 &8402953374412953830
 GameObject:
   m_ObjectHideFlags: 0
