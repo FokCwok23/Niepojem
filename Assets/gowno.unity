@@ -149,8 +149,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   roomPrefab: {fileID: 6848839550825714535, guid: 786971856302ff34b8ad1db5515504cd, type: 3}
-  horizontalCorridorPrefab: {fileID: 0}
-  verticalCorridorPrefab: {fileID: 0}
+  horizontalCorridorPrefab: {fileID: 6848839550825714535, guid: e97a615f836310b439057f6f96a4d6e1, type: 3}
+  verticalCorridorPrefab: {fileID: 6848839550825714535, guid: 017e79d00d20057429ed8702965ee838, type: 3}
   minRooms: 10
   maxRooms: 30
 --- !u!4 &939637393
