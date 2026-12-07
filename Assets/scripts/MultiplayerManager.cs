@@ -14,6 +14,7 @@ public class MultiplayerManager : MonoBehaviour
 
     public void HostGame()
     {
+        SingleplayerManager.ResetConnectionApproval();
         NetworkManager manager = NetworkManager.Singleton;
 
         UnityTransport transport =
@@ -42,6 +43,7 @@ public class MultiplayerManager : MonoBehaviour
 
     public void JoinGame()
     {
+        SingleplayerManager.ResetConnectionApproval();
         string ip = ipInput.text.Trim();
 
         if (string.IsNullOrEmpty(ip))

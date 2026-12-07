@@ -1,34 +1,84 @@
-
 using UnityEngine;
-using UnityEngine.SceneManagement;
-using TMPro;
 
-public class MainMenu : MonoBehaviour
+public class MainMenuController : MonoBehaviour
 {
-    [SerializeField] GameObject menu1;
-    [SerializeField] GameObject menu2;
-    [SerializeField] TMP_InputField codeInput;
-    private int code;
+    [Header("Panels")]
+    [SerializeField] private GameObject mainMenuPanel;
+    [SerializeField] private GameObject gameModePanel;
+    [SerializeField] private GameObject characterSelectionPanel;
+    [SerializeField] private GameObject characterCreationPanel;
+    [SerializeField] private GameObject multiplayerPanel;
 
-    public void PlayGame()
+    private void Start()
     {
-        SceneManager.LoadScene("MapaHUB");
+        OpenMainMenu();
     }
 
-    public void MultiPlayer()
+    private void HideAllPanels()
     {
-        menu1.SetActive(false);
-        menu2.SetActive(true);
+        mainMenuPanel.SetActive(false);
+        gameModePanel.SetActive(false);
+        characterSelectionPanel.SetActive(false);
+        characterCreationPanel.SetActive(false);
+        multiplayerPanel.SetActive(false);
     }
-    
-    public void Back(){
-        menu1.SetActive(true);
-        menu2.SetActive(false);
+
+    public void OpenMainMenu()
+    {
+        GameSession.ResetSession();
+
+        HideAllPanels();
+        mainMenuPanel.SetActive(true);
+    }
+
+    public void OpenGameModeSelection()
+    {
+        GameSession.ResetSession();
+
+        HideAllPanels();
+        gameModePanel.SetActive(true);
+    }
+
+    public void SelectSingleplayer()
+    {
+        GameSession.SelectMode(GameMode.Singleplayer);
+
+        OpenCharacterSelection();
+    }
+
+    public void SelectMultiplayer()
+    {
+        GameSession.SelectMode(GameMode.Multiplayer);
+
+        OpenCharacterSelection();
+    }
+
+    public void OpenCharacterSelection()
+    {
+        HideAllPanels();
+        characterSelectionPanel.SetActive(true);
+    }
+
+    public void OpenCharacterCreation()
+    {
+        HideAllPanels();
+        characterCreationPanel.SetActive(true);
+    }
+
+    public void OpenMultiplayer()
+    {
+        if (GameSession.SelectedMode != GameMode.Multiplayer)
+            return;
+
+        if (GameSession.SelectedCharacter == null)
+            return;
+
+        HideAllPanels();
+        multiplayerPanel.SetActive(true);
     }
 
     public void QuitGame()
     {
         Application.Quit();
-        Debug.Log("Game closed");
     }
 }

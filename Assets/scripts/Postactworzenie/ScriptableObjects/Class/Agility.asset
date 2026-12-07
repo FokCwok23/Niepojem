@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5677408c5ffd19a4b8364e0a483ef601, type: 3}
+  m_Name: Agility
+  m_EditorClassIdentifier: 
+  runeId: agility
+  runeName: agility
+  description: 
+  icon: {fileID: 0}
+  runeColor: {r: 1, g: 1, b: 1, a: 1}
+  statBonuses:
+    strength: 0
+    dexterity: 0
+    intelligence: 0
+    vitality: 0
+    luck: 0
+  statGrowthPerLevel:
+    strength: 0
+    dexterity: 0
+    intelligence: 0
+    vitality: 0
+    luck: 0

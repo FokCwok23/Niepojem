@@ -56,7 +56,13 @@ public class PlayerMovement : NetworkBehaviour
     {
         // Sterowanie wyłącznie własnym graczem
         if (!IsSpawned || !IsOwner)
-            return;
+    return;
+
+if (PauseMenu.IsPaused)
+{
+    moveInput = 0f;
+    return;
+}
 
         moveInput = Input.GetAxisRaw("Horizontal");
 

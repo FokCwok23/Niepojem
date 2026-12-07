@@ -13,6 +13,8 @@ public class InteractableObject : NetworkBehaviour
 
     private void OnMouseDown()
     {
+        if (PauseMenu.IsPaused)
+    return;
         if (!IsSpawned || !IsClient)
             return;
 
