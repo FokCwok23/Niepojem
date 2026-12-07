@@ -20,23 +20,6 @@ public class MainMenu : MonoBehaviour
         menu1.SetActive(false);
         menu2.SetActive(true);
     }
-
-    public void Host()
-    {
-
-    }
-
-    public void Join()
-    {
-        if (codeInput.text.Length == 5)
-        {
-            code = int.Parse(codeInput.text);
-            Debug.Log(code);
-        }
-        else {
-            Debug.Log("Kod musi być 5-cio cyfrowy");
-        }
-    }
     
     public void Back(){
         menu1.SetActive(true);
