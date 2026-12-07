@@ -13,4 +13,13 @@ MonoBehaviour:
   m_Name: DefaultNetworkPrefabs
   m_EditorClassIdentifier: 
   IsDefault: 1
+<<<<<<< Updated upstream
   List: []
+=======
+  List:
+  - Override: 0
+    Prefab: {fileID: 1643327313715980752, guid: a95a15a2108d6814f8fc766241926239, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}
+>>>>>>> Stashed changes

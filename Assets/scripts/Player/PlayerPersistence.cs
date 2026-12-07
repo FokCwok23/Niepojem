@@ -7,10 +7,10 @@ public class PlayerPersistence : MonoBehaviour
     private void Awake()
     {
         if (instance != null && instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
+{
+    Destroy(gameObject);
+    return;
+}
 
         instance = this;
         DontDestroyOnLoad(gameObject);
