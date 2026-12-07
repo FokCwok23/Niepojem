@@ -7,7 +7,8 @@ public class MainMenu : MonoBehaviour
 {
     [SerializeField] GameObject menu1;
     [SerializeField] GameObject menu2;
-    [SerializeField] TMP_InputField ipInput;
+    [SerializeField] TMP_InputField codeInput;
+    private int code;
 
     public void PlayGame()
     {
@@ -27,8 +28,14 @@ public class MainMenu : MonoBehaviour
 
     public void Join()
     {
-        ip = ipInput.text;
-        Debug.Log(ip);
+        if (codeInput.text.Length == 5)
+        {
+            code = int.Parse(codeInput.text);
+            Debug.Log(code);
+        }
+        else {
+            Debug.Log("Kod musi być 5-cio cyfrowy");
+        }
     }
     
     public void Back(){
