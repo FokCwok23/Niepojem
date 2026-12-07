@@ -13,13 +13,34 @@ MonoBehaviour:
   m_Name: DefaultNetworkPrefabs
   m_EditorClassIdentifier: 
   IsDefault: 1
-<<<<<<< Updated upstream
-  List: []
-=======
   List:
   - Override: 0
-    Prefab: {fileID: 1643327313715980752, guid: a95a15a2108d6814f8fc766241926239, type: 3}
+    Prefab: {fileID: 6393812935476564298, guid: 9ee8129ba7d82914b92a2f1fda010958, type: 3}
     SourcePrefabToOverride: {fileID: 0}
     SourceHashToOverride: 0
     OverridingTargetPrefab: {fileID: 0}
->>>>>>> Stashed changes
+  - Override: 0
+    Prefab: {fileID: 3896539628905166508, guid: a10f76893aa80984e97ec796a901147e, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}
+  - Override: 0
+    Prefab: {fileID: 4178010805629840939, guid: f9d86518c875726448e9244728cb0119, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}
+  - Override: 0
+    Prefab: {fileID: 2001421035100334794, guid: 4cdb5767bacb36e43ba8be29a3d352ea, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}
+  - Override: 0
+    Prefab: {fileID: 8318602219062924312, guid: afd406a91f66b7a4e838fd206b2ed92b, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}
+  - Override: 0
+    Prefab: {fileID: 2230601673237159240, guid: df09bc85f4a739e4e9383964c049ad9f, type: 3}
+    SourcePrefabToOverride: {fileID: 0}
+    SourceHashToOverride: 0
+    OverridingTargetPrefab: {fileID: 0}

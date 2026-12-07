@@ -1,52 +1,71 @@
 using System.Collections;
 using UnityEngine;
+using Unity.Netcode;
+using Unity.Netcode.Components;
 
 public class DungeonPlayerSpawner : MonoBehaviour
 {
     private IEnumerator Start()
     {
-        // Czekamy na uruchomienie RoomManagera.
+        while (NetworkManager.Singleton == null ||
+               !NetworkManager.Singleton.IsConnectedClient)
+        {
+            yield return null;
+        }
+
         while (RoomManager.Instance == null)
         {
             yield return null;
         }
 
-        // Czekamy na zakończenie generowania mapy.
         while (!RoomManager.Instance.GenerationComplete)
         {
             yield return null;
         }
 
-        // Znajdujemy istniejącego gracza.
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        NetworkObject player = null;
 
-        if (player == null)
+        while (player == null || !player.IsSpawned)
         {
-            Debug.LogError("Nie znaleziono gracza!");
-            yield break;
+            player = NetworkManager.Singleton
+                .LocalClient.PlayerObject;
+
+            yield return null;
         }
 
-        // Pobieramy punkt spawnu.
-        Transform spawnPoint = RoomManager.Instance.PlayerSpawnPoint;
+        Transform spawnPoint =
+            RoomManager.Instance.PlayerSpawnPoint;
 
         if (spawnPoint == null)
         {
-            Debug.LogError("Nie znaleziono PlayerSpawnPoint!");
+            Debug.LogError("Brak PlayerSpawnPoint!");
             yield break;
         }
 
-        // Przenosimy gracza.
-        player.transform.position = spawnPoint.position;
+        Rigidbody2D rb =
+            player.GetComponent<Rigidbody2D>();
 
-        // Zerujemy prędkość gracza.
-        Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
+        NetworkTransform networkTransform =
+            player.GetComponent<NetworkTransform>();
 
         if (rb != null)
         {
-            rb.position = spawnPoint.position;
             rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+            rb.position = spawnPoint.position;
         }
 
-        Debug.Log("Gracz został przeniesiony do Starting Room!");
+        networkTransform.Teleport(
+            spawnPoint.position,
+            player.transform.rotation,
+            player.transform.localScale
+        );
+
+        Physics2D.SyncTransforms();
+
+        Debug.Log(
+            "Player " + player.OwnerClientId +
+            " spawned in Starting Room!"
+        );
     }
 }

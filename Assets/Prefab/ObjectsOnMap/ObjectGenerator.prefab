@@ -49,3 +49,4 @@ MonoBehaviour:
   - {fileID: 4178010805629840939, guid: f9d86518c875726448e9244728cb0119, type: 3}
   - {fileID: 2001421035100334794, guid: 4cdb5767bacb36e43ba8be29a3d352ea, type: 3}
   - {fileID: 8318602219062924312, guid: afd406a91f66b7a4e838fd206b2ed92b, type: 3}
+  spawnChance: 75
