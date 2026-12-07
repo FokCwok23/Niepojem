@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7145594939320479456}
   - component: {fileID: 6452854090500417830}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightWall (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -96,7 +96,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1082979430841542805}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Doors
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -132,7 +132,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2496984126997789540}
   - component: {fileID: 9040061594842578330}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopWall (2)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -219,7 +219,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1961891972000068492}
   - component: {fileID: 6649715544301165106}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -306,7 +306,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5743666510551110100}
   - component: {fileID: 2948776670272151352}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -393,7 +393,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6031940476090956293}
   - component: {fileID: 3739304286805163109}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -480,7 +480,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7057275168040515269}
   - component: {fileID: 5419107333421945337}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Rightdoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -567,7 +567,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4065037416464420820}
   - component: {fileID: 8963861743531424039}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -654,7 +654,7 @@ GameObject:
   m_Component:
   - component: {fileID: 679059487074048462}
   - component: {fileID: 1129821809405110072}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -741,7 +741,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8664414628114210167}
   - component: {fileID: 8987972345751616264}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightWall (2)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -828,7 +828,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1806109954193468218}
   - component: {fileID: 2299718626970772145}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopWall (3)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -915,7 +915,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5437109370469626241}
   - component: {fileID: 6239736985225377779}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopWall (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1002,7 +1002,7 @@ GameObject:
   m_Component:
   - component: {fileID: 446607179750994766}
   - component: {fileID: 3156756841129817561}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1089,7 +1089,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8627038034776790452}
   - component: {fileID: 1628887962942930885}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: CorridorVertical
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1125,10 +1125,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 26fc1e2f8da3d354293e5cd2074f6b1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  topDoor: {fileID: 4756705833738986789}
-  bottomDoor: {fileID: 1915435217748048103}
-  leftDoor: {fileID: 6462010719878932376}
-  rightDoor: {fileID: 4477869939427912309}
+  RoomIndex: {x: 0, y: 0}
+  topMiddle: {fileID: 0}
+  bottomMiddle: {fileID: 0}
+  leftMiddle: {fileID: 0}
+  rightMiddle: {fileID: 0}
 --- !u!1 &7721172789320675623
 GameObject:
   m_ObjectHideFlags: 0
@@ -1139,7 +1140,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3241829523218516231}
   - component: {fileID: 5929409397093956297}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightWall (3)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1225,7 +1226,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5386188623299190994}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Walls
   m_TagString: Untagged
   m_Icon: {fileID: 0}

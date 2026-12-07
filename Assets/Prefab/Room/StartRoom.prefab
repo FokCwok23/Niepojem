@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 7920084113908963588}
   - component: {fileID: 3618056235536827742}
   - component: {fileID: 3802301923819503964}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftTop
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -145,7 +145,7 @@ GameObject:
   - component: {fileID: 4625337838832328747}
   - component: {fileID: 2267475041525441877}
   - component: {fileID: 2830103215265099866}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Platform
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -277,7 +277,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2711095749412276083}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Walls
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -315,7 +315,7 @@ GameObject:
   - component: {fileID: 7310518573690187136}
   - component: {fileID: 1250608713689198633}
   - component: {fileID: 48587566522412378}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightMiddle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -331,8 +331,8 @@ Transform:
   m_GameObject: {fileID: 314172371645430527}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 9.2175, y: 0.0513, z: 0}
-  m_LocalScale: {x: 0.95492095, y: 1.9722279, z: 1}
+  m_LocalPosition: {x: 9.24, y: 0.0513, z: 0}
+  m_LocalScale: {x: 1, y: 2, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8340777136042047965}
@@ -449,7 +449,7 @@ GameObject:
   - component: {fileID: 4709572160734929559}
   - component: {fileID: 2392693598626474336}
   - component: {fileID: 8974663167361986988}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopRight
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -581,7 +581,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7449137205106506840}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Doors
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -616,7 +616,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4096432040711717134}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -652,7 +652,7 @@ GameObject:
   - component: {fileID: 7578442189715815053}
   - component: {fileID: 4558952036821110462}
   - component: {fileID: 5297838031506742001}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopLeft
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -786,7 +786,7 @@ GameObject:
   - component: {fileID: 8700244220428875381}
   - component: {fileID: 3689059937967997213}
   - component: {fileID: 9059424406587622187}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomLeft
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -802,7 +802,7 @@ Transform:
   m_GameObject: {fileID: 1670190593314613974}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -5.83, y: -4.51, z: 0}
+  m_LocalPosition: {x: -5.83, y: -4.5, z: 0}
   m_LocalScale: {x: 7.75905, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -918,7 +918,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8130935588982398270}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -954,7 +954,7 @@ GameObject:
   - component: {fileID: 5552382974587941581}
   - component: {fileID: 4802350727183117629}
   - component: {fileID: 3874258723657429775}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftBottom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -971,7 +971,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -9.22, y: -2.47, z: 0}
-  m_LocalScale: {x: 1, y: 3.0528, z: 1}
+  m_LocalScale: {x: 1, y: 3.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8130935588982398270}
@@ -1088,7 +1088,7 @@ GameObject:
   - component: {fileID: 1351874925889242842}
   - component: {fileID: 6707807287940566805}
   - component: {fileID: 6376042646852146762}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightBottom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1104,8 +1104,8 @@ Transform:
   m_GameObject: {fileID: 2565787368424464081}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 9.239999, y: -2.47, z: 0}
-  m_LocalScale: {x: 1, y: 3.0528, z: 1}
+  m_LocalPosition: {x: 9.24, y: -2.47, z: 0}
+  m_LocalScale: {x: 1, y: 3.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8340777136042047965}
@@ -1221,7 +1221,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4829966988597566170}
   - component: {fileID: 4066547853685067858}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1307,7 +1307,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8340777136042047965}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1342,7 +1342,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2063222944221516710}
   - component: {fileID: 2242920436194094881}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1430,7 +1430,7 @@ GameObject:
   - component: {fileID: 6556068894962588231}
   - component: {fileID: 4055533898724032112}
   - component: {fileID: 4249349709709174218}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomRight
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1446,7 +1446,7 @@ Transform:
   m_GameObject: {fileID: 5065182874828279582}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 5.91, y: -4.51, z: 0}
+  m_LocalPosition: {x: 5.91, y: -4.5, z: 0}
   m_LocalScale: {x: 7.75905, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1563,7 +1563,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1944347155598450320}
   - component: {fileID: 8433194984985613075}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomDoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1650,7 +1650,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1685167092553580023}
   - component: {fileID: 1326675860484178723}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: StartRoom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1703,7 +1703,7 @@ GameObject:
   - component: {fileID: 2309157316385135927}
   - component: {fileID: 8478885705348897975}
   - component: {fileID: 4661898685359444451}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LeftMiddle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1835,7 +1835,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 469613244601714009}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: PlayerSpawnPoint
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1867,7 +1867,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5360889307833774886}
   - component: {fileID: 2662233509858471084}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Rightdoor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1955,7 +1955,7 @@ GameObject:
   - component: {fileID: 3368617661866348321}
   - component: {fileID: 836584804230629136}
   - component: {fileID: 6356769678469296940}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: RightTop
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2087,7 +2087,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8968753098898808220}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2123,7 +2123,7 @@ GameObject:
   - component: {fileID: 599847066198330478}
   - component: {fileID: 619334355266558089}
   - component: {fileID: 3655724036742722794}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TopMiddle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2257,7 +2257,7 @@ GameObject:
   - component: {fileID: 6208909980761856870}
   - component: {fileID: 1798959003297656842}
   - component: {fileID: 2375219659250609633}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: BottomMiddle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2273,7 +2273,7 @@ Transform:
   m_GameObject: {fileID: 8515014033824373472}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.05, y: -4.55, z: 0}
+  m_LocalPosition: {x: 0.05, y: -4.5, z: 0}
   m_LocalScale: {x: 4.061863, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

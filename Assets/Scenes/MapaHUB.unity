@@ -464,6 +464,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 664595153683391975, guid: a833e480ccc7f1543ad2e1142cc2dd9b, type: 3}
+      propertyPath: moveSpeed
+      value: 9
+      objectReference: {fileID: 0}
+    - target: {fileID: 664595153683391975, guid: a833e480ccc7f1543ad2e1142cc2dd9b, type: 3}
       propertyPath: groundCheck
       value: 
       objectReference: {fileID: 1804042360}
