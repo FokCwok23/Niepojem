@@ -49,6 +49,17 @@ public class RoomManager : MonoBehaviour
     private List<GameObject> roomObjects = new List<GameObject>();
 
     private bool generationComplete = false;
+    public static RoomManager Instance;
+
+public bool GenerationComplete => generationComplete;
+
+public Transform PlayerSpawnPoint { get; private set; }
+
+private void Awake()
+{
+    Instance = this;
+}
+
 
     private void Start()
     {
@@ -178,6 +189,16 @@ public class RoomManager : MonoBehaviour
 
         roomCount = 1;
 
+        Transform spawn = initialRoom.transform.Find("PlayerSpawnPoint");
+
+if (spawn == null)
+{
+    Debug.LogError("Starting Room nie posiada PlayerSpawnPoint!");
+}
+else
+{
+    PlayerSpawnPoint = spawn;
+}
         Debug.Log("Starting Room wygenerowany: " + startingRoomIndex);
     }
 

@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1428568414790996509
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6197294345033554775}
+  - component: {fileID: 5603296846715666004}
+  m_Layer: 0
+  m_Name: RoomManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6197294345033554775
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428568414790996509}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.68327516, y: 0.59356713, z: -0.054714195}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5603296846715666004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428568414790996509}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97d5701c01c16d24f9fa3742d461a881, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  startingRoomPrefab: {fileID: 5927396610951683096, guid: 9e2c28fe59182de4cb246dc915f0f3b5, type: 3}
+  roomPrefabs:
+  - {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
+  - {fileID: 5927396610951683096, guid: 8f01bf209fa2f1a478feb0330f5d45c1, type: 3}
+  - {fileID: 5927396610951683096, guid: 89849873cb2a7f84b83ade029b5ac94c, type: 3}
+  teleportationRoomPrefab: {fileID: 5927396610951683096, guid: b67882f905b36f4479b5b4470137bac0, type: 3}
+  horizontalCorridorPrefab: {fileID: 6848839550825714535, guid: e97a615f836310b439057f6f96a4d6e1, type: 3}
+  verticalCorridorPrefab: {fileID: 6848839550825714535, guid: 017e79d00d20057429ed8702965ee838, type: 3}
+  minRooms: 5
+  maxRooms: 7
+  maxRoomDistanceFromStart: 4
+  gridSizeX: 10
+  gridSizeY: 10
+  extraConnectionChance: 33.8
