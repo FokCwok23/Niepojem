@@ -1,23 +1,32 @@
-
 using UnityEngine;
 using Unity.Netcode;
 
 [RequireComponent(typeof(Rigidbody2D))]
+[RequireComponent(typeof(PlayerStats))]
 public class PlayerMovement : NetworkBehaviour
 {
     [Header("Movement")]
     [SerializeField] private float moveSpeed = 8f;
     [SerializeField] private float acceleration = 70f;
     [SerializeField] private float deceleration = 90f;
-    [SerializeField, Range(0f, 1f)] private float airControl = 0.6f;
+    [SerializeField, Range(0f, 1f)]
+    private float airControl = 0.6f;
 
     [Header("Jump")]
     [SerializeField] private float jumpForce = 12f;
     [SerializeField] private float coyoteTime = 0.1f;
     [SerializeField] private float jumpBufferTime = 0.1f;
-    [SerializeField, Range(0f, 1f)] private float jumpCutMultiplier = 0.5f;
+    [SerializeField, Range(0f, 1f)]
+    private float jumpCutMultiplier = 0.5f;
     [SerializeField] private int extraJumps = 1;
     [SerializeField] private float extraJumpForce = 10f;
+
+    [Header("Jump Stamina Cost")]
+    [SerializeField, Min(0)]
+    private int jumpStaminaCost = 10;
+
+    [SerializeField, Min(0)]
+    private int extraJumpStaminaCost = 15;
 
     [Header("Gravity")]
     [SerializeField] private float baseGravity = 3f;
@@ -30,6 +39,7 @@ public class PlayerMovement : NetworkBehaviour
     [SerializeField] private LayerMask groundLayer;
 
     private Rigidbody2D rb;
+    private PlayerStats playerStats;
 
     private float moveInput;
     private bool isGrounded;
@@ -38,9 +48,12 @@ public class PlayerMovement : NetworkBehaviour
     private float jumpBufferCounter;
     private int extraJumpsLeft;
 
+    private bool jumpRequestPending;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        playerStats = GetComponent<PlayerStats>();
     }
 
     public override void OnNetworkSpawn()
@@ -50,21 +63,26 @@ public class PlayerMovement : NetworkBehaviour
 
         rb.gravityScale = baseGravity;
         extraJumpsLeft = extraJumps;
+        jumpRequestPending = false;
     }
 
     private void Update()
     {
-        // Sterowanie wyłącznie własnym graczem
         if (!IsSpawned || !IsOwner)
-    return;
+            return;
 
-if (PauseMenu.IsPaused)
-{
-    moveInput = 0f;
-    return;
-}
+        if (PauseMenu.IsPaused ||
+            !playerStats.IsInitialized.Value ||
+            playerStats.IsDead.Value)
+        {
+            moveInput = 0f;
+            jumpBufferCounter = 0f;
+            return;
+        }
 
         moveInput = Input.GetAxisRaw("Horizontal");
+
+        // Ground check
 
         isGrounded = Physics2D.OverlapCircle(
             groundCheck.position,
@@ -72,13 +90,15 @@ if (PauseMenu.IsPaused)
             groundLayer
         ) != null && rb.linearVelocity.y <= 0.01f;
 
-        // Reset dodatkowych skoków po lądowaniu
+        // Reset extra jumps after landing
+
         if (isGrounded && !wasGrounded)
         {
             extraJumpsLeft = extraJumps;
         }
 
         // Coyote time
+
         if (isGrounded)
         {
             coyoteCounter = coyoteTime;
@@ -89,6 +109,7 @@ if (PauseMenu.IsPaused)
         }
 
         // Jump buffer
+
         if (Input.GetKeyDown(KeyCode.Space))
         {
             jumpBufferCounter = jumpBufferTime;
@@ -98,22 +119,23 @@ if (PauseMenu.IsPaused)
             jumpBufferCounter -= Time.deltaTime;
         }
 
-        // Skok podstawowy i dodatkowy
-        if (jumpBufferCounter > 0f)
+        // Jump request
+
+        if (jumpBufferCounter > 0f &&
+            !jumpRequestPending)
         {
             if (coyoteCounter > 0f)
             {
-                Jump(jumpForce);
-                coyoteCounter = 0f;
+                RequestJump(false);
             }
             else if (extraJumpsLeft > 0)
             {
-                Jump(extraJumpForce);
-                extraJumpsLeft--;
+                RequestJump(true);
             }
         }
 
-        // Skrócenie skoku po puszczeniu spacji
+        // Variable jump height
+
         if (Input.GetKeyUp(KeyCode.Space) &&
             rb.linearVelocity.y > 0f)
         {
@@ -128,12 +150,144 @@ if (PauseMenu.IsPaused)
 
     private void FixedUpdate()
     {
-        // Fizyka wyłącznie własnego gracza
         if (!IsSpawned || !IsOwner)
             return;
 
+        if (!playerStats.IsInitialized.Value)
+            return;
+
+        if (playerStats.IsDead.Value)
+        {
+            rb.linearVelocity = new Vector2(
+                0f,
+                rb.linearVelocity.y
+            );
+
+            HandleGravity();
+            return;
+        }
+
         HandleHorizontalMovement();
         HandleGravity();
+    }
+
+    // Request jump
+
+    private void RequestJump(bool isExtraJump)
+    {
+        int staminaCost = isExtraJump
+            ? extraJumpStaminaCost
+            : jumpStaminaCost;
+
+        jumpBufferCounter = 0f;
+
+        if (playerStats.CurrentStamina.Value < staminaCost)
+            return;
+
+        if (jumpRequestPending)
+            return;
+
+        jumpRequestPending = true;
+
+        // Host / Singleplayer
+
+        if (IsServer)
+        {
+            bool approved = TryConsumeJumpStamina(isExtraJump);
+
+            CompleteJump(approved, isExtraJump);
+            return;
+        }
+
+        // Multiplayer client
+
+        RequestJumpRpc(isExtraJump);
+    }
+
+    // Server validates stamina
+
+    [Rpc(SendTo.Server)]
+    private void RequestJumpRpc(
+        bool isExtraJump,
+        RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != OwnerClientId)
+            return;
+
+        bool approved = TryConsumeJumpStamina(isExtraJump);
+
+        JumpResultRpc(approved, isExtraJump);
+    }
+
+    private bool TryConsumeJumpStamina(bool isExtraJump)
+    {
+        if (!IsServer)
+            return false;
+
+        if (!playerStats.IsInitialized.Value ||
+            playerStats.IsDead.Value)
+            return false;
+
+        int staminaCost = isExtraJump
+            ? extraJumpStaminaCost
+            : jumpStaminaCost;
+
+        if (staminaCost == 0)
+            return true;
+
+        return playerStats.UseStamina(staminaCost);
+    }
+
+    // Server sends jump result to owner
+
+    [Rpc(SendTo.Owner)]
+    private void JumpResultRpc(
+        bool approved,
+        bool isExtraJump)
+    {
+        CompleteJump(approved, isExtraJump);
+    }
+
+    private void CompleteJump(
+        bool approved,
+        bool isExtraJump)
+    {
+        jumpRequestPending = false;
+
+        if (!approved || !IsOwner)
+            return;
+
+        if (playerStats.IsDead.Value)
+            return;
+
+        if (!isActiveAndEnabled)
+            return;
+
+        if (isExtraJump)
+        {
+            extraJumpsLeft = Mathf.Max(
+                0,
+                extraJumpsLeft - 1
+            );
+
+            Jump(extraJumpForce);
+        }
+        else
+        {
+            coyoteCounter = 0f;
+
+            Jump(jumpForce);
+        }
+
+        // Space released before server response
+
+        if (!Input.GetKey(KeyCode.Space))
+        {
+            rb.linearVelocity = new Vector2(
+                rb.linearVelocity.x,
+                rb.linearVelocity.y * jumpCutMultiplier
+            );
+        }
     }
 
     private void Jump(float force)

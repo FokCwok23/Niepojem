@@ -42,6 +42,22 @@ public class PlayerCharacter : NetworkBehaviour
 
     private PlayerStats playerStats;
     private CharacterData serverCharacter;
+    private bool deathSaveHandled;
+
+    private void OnLocalLifeChanged(PlayerLifeState previous, PlayerLifeState current)
+    {
+        if (!IsOwner || current != PlayerLifeState.Dead || deathSaveHandled) return;
+        var character = GameSession.SelectedCharacter;
+        if (character == null || character.characterId != CharacterId.Value.ToString()) return;
+        character.isPermanentlyDead = true;
+        deathSaveHandled = CharacterSaveSystem.DeleteCharacter(character.characterId);
+    }
+
+    private void Update()
+    {
+        if (IsSpawned && IsOwner && playerStats.IsPermanentlyDead && !deathSaveHandled)
+            OnLocalLifeChanged(PlayerLifeState.Dead, PlayerLifeState.Dead);
+    }
 
     private void Awake()
     {
@@ -52,6 +68,8 @@ public class PlayerCharacter : NetworkBehaviour
     {
         if (!IsOwner)
             return;
+
+        playerStats.LifeState.OnValueChanged += OnLocalLifeChanged;
 
         CharacterData character =
             GameSession.SelectedCharacter;
@@ -74,7 +92,10 @@ public class PlayerCharacter : NetworkBehaviour
             return;
         }
 
-        if (!database.ValidateCharacter(character))
+        if (character.isInDungeon || character.isPermanentlyDead ||
+            !System.Guid.TryParse(character.characterId, out _) ||
+            CharacterSaveSystem.IsDungeonLocked(character.characterId) ||
+            !database.ValidateCharacter(character))
         {
             Debug.LogError(
                 "[PlayerCharacter] Invalid character!"
@@ -167,6 +188,11 @@ public class PlayerCharacter : NetworkBehaviour
         if (database == null || character == null)
             return false;
 
+        if (character.isInDungeon || character.isPermanentlyDead ||
+            DungeonPortal.EntryInProgress ||
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MapaTEST")
+            return false;
+
         if (!database.ValidateCharacter(character))
         {
             Debug.LogError(
@@ -247,6 +273,69 @@ public class PlayerCharacter : NetworkBehaviour
         );
 
         return true;
+    }
+
+    public bool LockLocalCharacterForDungeon()
+    {
+        if (!IsSpawned || !IsOwner || !playerStats.IsInitialized.Value ||
+            !playerStats.IsAlive)
+            return false;
+
+        CharacterData character = GameSession.SelectedCharacter;
+        if (character == null || character.characterId != CharacterId.Value.ToString())
+            return false;
+
+        return CharacterSaveSystem.MarkDungeonEntry(character, database);
+    }
+
+    private bool returnPending;
+
+    public void PrepareHubReturn()
+    {
+        if (!IsServer || !IsSpawned || returnPending) return;
+        returnPending = true;
+        NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += OnHubLoadCompleted;
+    }
+
+    public void CancelHubReturn()
+    {
+        if (!returnPending) return;
+        returnPending = false;
+        var manager = NetworkManager.Singleton;
+        if (manager != null && manager.SceneManager != null)
+            manager.SceneManager.OnLoadEventCompleted -= OnHubLoadCompleted;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        playerStats.LifeState.OnValueChanged -= OnLocalLifeChanged;
+        CancelHubReturn();
+        base.OnNetworkDespawn();
+    }
+
+    private void OnHubLoadCompleted(string sceneName,
+        UnityEngine.SceneManagement.LoadSceneMode mode,
+        System.Collections.Generic.List<ulong> completed,
+        System.Collections.Generic.List<ulong> timedOut)
+    {
+        if (!returnPending || sceneName != "MapaHUB") return;
+        CancelHubReturn();
+        if (!IsServer || !IsSpawned || !playerStats.IsAlive ||
+            !completed.Contains(OwnerClientId) || timedOut.Contains(OwnerClientId)) return;
+        CompleteHubReturnRpc();
+    }
+
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+    private void CompleteHubReturnRpc()
+    {
+        if (!IsOwner || !playerStats.IsAlive ||
+            !UnityEngine.SceneManagement.SceneManager.GetSceneByName("MapaHUB").isLoaded) return;
+        var character = GameSession.SelectedCharacter;
+        if (character == null || character.characterId != CharacterId.Value.ToString()) return;
+        if (CharacterSaveSystem.CompleteDungeon(character, database))
+            Debug.Log("[Dungeon] Safe return saved.");
+        else
+            Debug.LogError("[Dungeon] Safe return save failed; lock retained.");
     }
 
     private bool FitsFixedString(string value, int maxBytes)

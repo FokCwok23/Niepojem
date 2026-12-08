@@ -27,11 +27,71 @@ public static class CharacterSaveSystem
             id.ToString("D") + SaveExtension);
     }
 
+    // Independent marker: an older .bak cannot undo a dungeon entry.
+    public static bool IsDungeonLocked(string characterId)
+    {
+        return File.Exists(GetSavePath(characterId) + ".dungeon");
+    }
+
+    public static bool MarkDungeonEntry(CharacterData character,
+        CharacterDatabase database)
+    {
+        if (character == null || database == null ||
+            !database.ValidateCharacter(character) ||
+            character.isPermanentlyDead || character.isInDungeon)
+            return false;
+
+        try
+        {
+            Directory.CreateDirectory(SaveDirectory);
+            string marker = GetSavePath(character.characterId) + ".dungeon";
+            using (var stream = new FileStream(marker, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None))
+            {
+                stream.WriteByte(1);
+                stream.Flush(true);
+            }
+            character.isInDungeon = true;
+            return SaveCharacter(character, database);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("Dungeon lock failed: " + exception.Message);
+            return false;
+        }
+    }
+
+    public static bool CompleteDungeon(CharacterData character, CharacterDatabase database)
+    {
+        if (character == null || character.isPermanentlyDead || !character.isInDungeon)
+            return false;
+        try
+        {
+            string marker = GetSavePath(character.characterId) + ".dungeon";
+            if (!File.Exists(marker)) return false;
+            character.isInDungeon = false;
+            // Write twice so both main and backup represent a safe return.
+            if (!SaveCharacter(character, database) || !SaveCharacter(character, database))
+            {
+                character.isInDungeon = true;
+                return false;
+            }
+            File.Delete(marker);
+            return true;
+        }
+        catch (Exception e)
+        {
+            character.isInDungeon = true;
+            Debug.LogError("Dungeon completion failed: " + e.Message);
+            return false;
+        }
+    }
+
     public static bool SaveCharacter(
         CharacterData character,
         CharacterDatabase database)
     {
-        if (database == null ||
+        if (character == null || character.isPermanentlyDead || database == null ||
             !database.ValidateCharacter(character))
         {
             Debug.LogError(
@@ -49,6 +109,7 @@ public static class CharacterSaveSystem
             string path =
                 GetSavePath(character.characterId);
 
+            if (File.Exists(path + ".dead")) return false;
             tempPath = path + ".tmp";
             string backupPath = path + ".bak";
 
@@ -123,11 +184,30 @@ public static class CharacterSaveSystem
         {
             string path = GetSavePath(characterId);
 
+            if (File.Exists(path + ".dead") || IsDungeonLocked(characterId))
+            {
+                // Never purge an active expedition from an in-game menu.
+                if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Menu" &&
+                    (Unity.Netcode.NetworkManager.Singleton == null ||
+                     !Unity.Netcode.NetworkManager.Singleton.IsListening))
+                    DeleteCharacter(characterId);
+                return null;
+            }
+
             CharacterData character =
                 TryLoadFile(path, characterId, database);
 
             if (character != null)
+                {
+                if (character.isInDungeon || character.isPermanentlyDead)
+                {
+                    if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Menu" &&
+                        (Unity.Netcode.NetworkManager.Singleton == null || !Unity.Netcode.NetworkManager.Singleton.IsListening))
+                        DeleteCharacter(characterId);
+                    return null;
+                }
                 return character;
+            }
 
             character = TryLoadFile(
                 path + ".bak",
@@ -140,7 +220,9 @@ public static class CharacterSaveSystem
                     "Character loaded from backup.");
             }
 
-            return character;
+            return character != null &&
+                !character.isInDungeon && !character.isPermanentlyDead
+                ? character : null;
         }
         catch (Exception exception)
         {
@@ -238,6 +320,12 @@ public static class CharacterSaveSystem
                 Path.GetFileNameWithoutExtension(fileName));
         }
 
+        foreach (string suffix in new[] { ".dungeon", ".dead" })
+        {
+            foreach (string file in Directory.GetFiles(SaveDirectory, "*.save" + suffix))
+                ids.Add(Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(file)));
+        }
+
         foreach (string characterId in ids)
         {
             CharacterData character =
@@ -261,6 +349,13 @@ public static class CharacterSaveSystem
         {
             string path = GetSavePath(characterId);
 
+            // Keep a durable tombstone until all recoverable files are gone.
+            Directory.CreateDirectory(SaveDirectory);
+            using (var stream = new FileStream(path + ".dead", FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.WriteByte(1);
+                stream.Flush(true);
+            }
             if (File.Exists(path))
                 File.Delete(path);
 
@@ -270,7 +365,9 @@ public static class CharacterSaveSystem
             if (File.Exists(path + ".tmp"))
                 File.Delete(path + ".tmp");
 
-            Debug.Log("Character deleted.");
+            File.Delete(path + ".dungeon");
+            File.Delete(path + ".dead");
+            Debug.Log("[Permadeath] Character deleted: " + characterId);
 
             return true;
         }

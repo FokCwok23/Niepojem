@@ -16,6 +16,12 @@ public class CharacterData
     public string characterId;
     public string characterName;
 
+// Dungeon session
+public bool isInDungeon = false;
+
+// Permanent death
+public bool isPermanentlyDead = false;
+
     // Character progression
     public int level = 1;
     public int experience = 0;
