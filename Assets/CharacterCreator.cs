@@ -271,12 +271,12 @@ public class CharacterCreator : MonoBehaviour
         if (growth > 0)
         {
             result += " <color=#66CC88>(+" +
-                growth + "/level)</color>";
+                growth + " per 5 level)</color>";
         }
         else if (growth < 0)
         {
             result += " <color=#DD6666>(" +
-                growth + "/level)</color>";
+                growth + " per 5 level)</color>";
         }
 
         return result;

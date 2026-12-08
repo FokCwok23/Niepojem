@@ -114,16 +114,10 @@ staminaText.text =
 
         // Experience
 
-        int requiredExperience =
-            playerCharacter.Level.Value * 100;
-
-        experienceBar.maxValue = requiredExperience;
-
-        experienceBar.value =
-            playerCharacter.Experience.Value;
-
-        experienceText.text =
-            playerCharacter.Experience.Value + " / " +
-            requiredExperience + " EXP";
+        int requiredExperience = playerCharacter.RequiredExperience.Value;
+        experienceBar.maxValue = Mathf.Max(1, requiredExperience);
+        experienceBar.value = requiredExperience == 0 ? 1 : playerCharacter.Experience.Value;
+        experienceText.text = requiredExperience == 0 ? "MAX LEVEL" :
+            playerCharacter.Experience.Value + " / " + requiredExperience + " EXP";
     }
 }

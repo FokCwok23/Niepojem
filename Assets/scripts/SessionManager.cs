@@ -40,6 +40,14 @@ public class SessionManager : MonoBehaviour
         if (isLeaving)
             return;
 
+        var activeManager = NetworkManager.Singleton;
+        if (activeManager != null && activeManager.IsListening)
+        {
+            var player = activeManager.LocalClient?.PlayerObject;
+            if (player != null)
+                player.GetComponent<PlayerCharacter>()?.SaveHubResources();
+        }
+        manager = activeManager;
         isLeaving = true;
 
         StartCoroutine(ReturnToMenu());

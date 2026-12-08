@@ -68,6 +68,9 @@ if (Input.GetKeyDown(KeyCode.F10))
         if (!IsSpawned || !IsServer || !IsOwner)
             return;
 
+        if (Input.GetKeyDown(KeyCode.F12))
+            PartyExperienceManager.GrantExperience(500);
+
         if (Input.GetKeyDown(KeyCode.F1))
         {
             receiver.TakeDamage(
