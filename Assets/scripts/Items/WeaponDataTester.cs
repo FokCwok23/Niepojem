@@ -4,6 +4,10 @@ public class WeaponDataTester : MonoBehaviour
 {
     [SerializeField] private WeaponData weapon;
 
+    [Header("Test Character Stats")]
+    [SerializeField] private CharacterStats characterStats =
+        new CharacterStats(20, 10, 10, 10, 10);
+
     [ContextMenu("Test Weapon")]
     public void TestWeapon()
     {
@@ -13,7 +17,7 @@ public class WeaponDataTester : MonoBehaviour
             return;
         }
 
-        foreach (ItemRarity rarity in 
+        foreach (ItemRarity rarity in
                  System.Enum.GetValues(typeof(ItemRarity)))
         {
             ItemInstance item = ItemInstance.Create(weapon);
@@ -23,16 +27,23 @@ public class WeaponDataTester : MonoBehaviour
             {
                 item.upgradeLevel = upgrade;
 
-                CharacterStats stats = weapon.GetStatBonuses(item);
-                float damage = weapon.CalculateBaseDamage(item);
+                CharacterStats bonuses =
+                    weapon.GetStatBonuses(item);
+
+                CharacterStats finalStats =
+                    characterStats + bonuses;
+
+                float damage =
+                    weapon.CalculateDamage(finalStats);
 
                 Debug.Log(
                     $"{weapon.itemName} | {rarity} +{upgrade} | " +
-                    $"STR: {stats.strength} | " +
-                    $"DEX: {stats.dexterity} | " +
-                    $"INT: {stats.intelligence} | " +
-                    $"VIT: {stats.vitality} | " +
-                    $"LCK: {stats.luck} | " +
+                    $"Bonus STR: {bonuses.strength} | " +
+                    $"Bonus DEX: {bonuses.dexterity} | " +
+                    $"Bonus INT: {bonuses.intelligence} | " +
+                    $"Bonus VIT: {bonuses.vitality} | " +
+                    $"Bonus LCK: {bonuses.luck} | " +
+                    $"Total STR: {finalStats.strength} | " +
                     $"DMG: {damage:F1}"
                 );
             }

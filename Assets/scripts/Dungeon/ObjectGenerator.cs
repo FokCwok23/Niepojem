@@ -1,47 +1,34 @@
 using System.Collections;
 using UnityEngine;
-using Unity.Netcode; // Obsługa sieci w Unity Netcode for GameObjects
+using Unity.Netcode;
 
-/// <summary>
-/// Losowo spawnuje wskazany prefab sieciowy w miejscu działania tego generatora
-/// po uruchomieniu sieci oraz zakończeniu generowania mapy. Działa wyłącznie po stronie serwera.
-/// </summary>
 public class ObjectGenerator : MonoBehaviour
 {
     [Header("Ustawienia spawnowania")]
-    [Tooltip("Lista prefabów obiektów (muszą posiadać komponent NetworkObject), z których losowany jest obiekt do spawn-u.")]
     [SerializeField] private GameObject[] objects;
 
-    [Tooltip("Szansa na zespawnowanie obiektu w procentach (0% - brak, 100% - zawsze).")]
     [SerializeField, Range(0f, 100f)]
     private float spawnChance = 75f;
 
-    [SerializeField] private LayerMask groundLayer;
-    [SerializeField] private Vector3 checkSize = new Vector3(1f, 1f, 1f);
+    [Header("Ground Check")]
+    [SerializeField] private LayerMask ground;
+    [SerializeField] private float groundCheckDistance = 5f;
+    [SerializeField] private float spawnOffset = 0f;
 
-    /// <summary>
-    /// Korutyna uruchamiana na starcie obiektu. Czeka na gotowość sieci i mapy,
-    /// wykonuje losowanie oraz spawnuje wybrany prefab na serwerze.
-    /// </summary>
     private IEnumerator Start()
     {
-        // Czekaj, aż NetworkManager będzie dostępny i aktywnie nasłuchuje (serwer/host/klient)
+        // Oczekiwanie na uruchomienie sieci
         while (NetworkManager.Singleton == null ||
                !NetworkManager.Singleton.IsListening)
         {
-            // Poczekaj do następnej klatki
             yield return null;
         }
 
-        // Tylko serwer (lub host) ma prawo spawnować obiekty sieciowe - klienci kończą korutynę
+        // Generator działa wyłącznie na serwerze
         if (!NetworkManager.Singleton.IsServer)
             yield break;
 
-        Debug.Log("[ObjectGenerator] Generator uruchomiony: "
-                  + gameObject.name);
-                  
-
-        // Czekaj, aż RoomManager ukończy generowanie pokoju/mapy
+        // Oczekiwanie na wygenerowanie mapy
         while (RoomManager.Instance == null ||
                !RoomManager.Instance.GenerationComplete)
         {
@@ -50,46 +37,74 @@ public class ObjectGenerator : MonoBehaviour
 
         yield return new WaitForFixedUpdate();
 
-        Debug.Log("[ObjectGenerator] Mapa gotowa!");
+        Physics2D.SyncTransforms();
 
-        bool isBlockedByGround = Physics.CheckBox(
-            transform.position,
-            checkSize / 2f,
-            transform.rotation,
-            groundLayer
-        );
-
-        if (!isBlockedByGround){
-            yield break;
-        }
-
-        // Walidacja: sprawdź, czy tablica prefabów nie jest pusta
+        // Sprawdzenie listy prefabów
         if (objects == null || objects.Length == 0)
         {
             Debug.LogError("[ObjectGenerator] Pusta lista Objects!", this);
             yield break;
         }
 
-        // Losowanie szansy na spawn: Random.value zwraca wartość z zakresu [0.0, 1.0],
-        // więc po pomnożeniu przez 100f mamy przedział [0.0, 100.0].
-        // Jeśli wylosowana liczba jest większa lub równa spawnChance, przerywamy spawnowanie.
-        if (Random.value * 100f >= spawnChance)
+        // Losowanie szansy na spawn
+        if (spawnChance <= 0f ||
+            (spawnChance < 100f && Random.value * 100f >= spawnChance))
         {
-            Debug.Log("[ObjectGenerator] Nie wylosowano obiektu.");
             yield break;
         }
 
-        // Losuj losowy indeks z tablicy objects (górna granica w Random.Range(int, int) jest wyłączna)
+        // Szukanie podłogi pod generatorem
+        RaycastHit2D[] hits = Physics2D.RaycastAll(
+    transform.position,
+    Vector2.down,
+    groundCheckDistance,
+    ground
+);
+
+RaycastHit2D hit = default;
+bool foundGround = false;
+
+foreach (RaycastHit2D candidate in hits)
+{
+    // Pomijamy triggery
+    if (candidate.collider.isTrigger)
+        continue;
+
+    // Pomijamy trafienia wewnątrz collidera
+    if (candidate.fraction <= 0f)
+        continue;
+
+    // Pomijamy ściany i sufity
+    if (candidate.normal.y < 0.9f)
+        continue;
+
+    hit = candidate;
+    foundGround = true;
+    break;
+}
+
+if (!foundGround)
+{
+    Debug.Log("[ObjectGenerator] Brak prawidłowej podłogi!", this);
+    yield break;
+}
+
+Debug.Log("[ObjectGenerator] Wykryto podłogę: "
+          + hit.collider.name);
+
+Debug.Log("[ObjectGenerator] Pozycja podłogi: "
+          + hit.point);
+
+        // Losowanie prefabu
         GameObject prefab = objects[Random.Range(0, objects.Length)];
 
-        // Walidacja: upewnij się, że wylosowany slot w tablicy nie jest pusty (null)
         if (prefab == null)
         {
             Debug.LogError("[ObjectGenerator] Brak prefabu!", this);
             yield break;
         }
 
-        // Walidacja: obiekt spawnowany przez Netcode musi posiadać komponent NetworkObject
+        // Sprawdzenie NetworkObject
         if (!prefab.TryGetComponent<NetworkObject>(out _))
         {
             Debug.LogError("[ObjectGenerator] Brak NetworkObject: "
@@ -97,26 +112,78 @@ public class ObjectGenerator : MonoBehaviour
             yield break;
         }
 
-        // Tworzy lokalną instancję prefabu na pozycji i z rotacją tego generatora
+        // Pozycja powierzchni podłogi
+        Vector3 spawnPosition = new Vector3(
+            hit.point.x,
+            hit.point.y,
+            transform.position.z
+        );
+
+        // Tworzenie obiektu
         GameObject obj = Instantiate(
             prefab,
-            transform.position,
+            spawnPosition,
             transform.rotation
         );
 
-        // Przenosi nowo utworzony obiekt do tej samej sceny, w której znajduje się generator
-        // (przydatne np. przy wieloscenowym ładowaniu pokoi/map)
+        // Przeniesienie obiektu do sceny generatora
         UnityEngine.SceneManagement.SceneManager
             .MoveGameObjectToScene(obj, gameObject.scene);
 
-        // Pobiera komponent NetworkObject ze zespawnowanej instancji
-        NetworkObject netObj = obj.GetComponent<NetworkObject>();
+        Physics2D.SyncTransforms();
 
-        // Rejestruje obiekt w sieci i synchronizuje jego pojawienie się u podłączonych klientów.
-        // Parametr 'true' oznacza, że obiekt zostanie zniszczony wraz ze swoim właścicielem/sceną (destroyWithScene).
+        // Automatyczne dopasowanie obiektu do podłogi
+        Collider2D[] colliders =
+            obj.GetComponentsInChildren<Collider2D>();
+
+        float lowestPoint = float.PositiveInfinity;
+
+        foreach (Collider2D col in colliders)
+        {
+            if (!col.enabled || col.isTrigger)
+                continue;
+
+            lowestPoint = Mathf.Min(
+                lowestPoint,
+                col.bounds.min.y
+            );
+        }
+
+        if (!float.IsPositiveInfinity(lowestPoint))
+        {
+            float correction = hit.point.y - lowestPoint;
+
+            obj.transform.position += Vector3.up *
+                (correction + spawnOffset);
+        }
+        else
+        {
+            obj.transform.position += Vector3.up * spawnOffset;
+        }
+
+        Physics2D.SyncTransforms();
+
+        // Spawn sieciowy
+        NetworkObject netObj = obj.GetComponent<NetworkObject>();
         netObj.Spawn(true);
 
         Debug.Log("[ObjectGenerator] Spawn: " + obj.name
                   + " | IsSpawned: " + netObj.IsSpawned);
+    }
+
+    // Wizualizacja Raycast w edytorze
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.green;
+
+        Gizmos.DrawLine(
+            transform.position,
+            transform.position + Vector3.down * groundCheckDistance
+        );
+
+        Gizmos.DrawWireSphere(
+            transform.position + Vector3.down * groundCheckDistance,
+            0.1f
+        );
     }
 }

@@ -56,6 +56,8 @@ GameObject:
   - component: {fileID: -1857665941575664874}
   - component: {fileID: -3471243402638957215}
   - component: {fileID: 8404704082692698218}
+  - component: {fileID: 740736465063946150}
+  - component: {fileID: -2047246019448595097}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1092,6 +1094,41 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
+  RequiredExperience:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 500
+  AllocatedStrength:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocatedDexterity:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocatedIntelligence:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocatedVitality:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocatedLuck:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocationRevision:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
   resourceAutosaveInterval: 30
 --- !u!114 &-431420586768215373
 MonoBehaviour:
@@ -1271,6 +1308,37 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
+--- !u!114 &740736465063946150
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a888c023cce540940af155fcc78cad02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+  healthPotion: {fileID: 11400000, guid: 1460bee988e84ed4bb7b4a1cb5960883, type: 2}
+  manaPotion: {fileID: 11400000, guid: ef24359ccde1f394fbe73f5eb825c6a3, type: 2}
+--- !u!114 &-2047246019448595097
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a19127cf03825a145a3a9bae7e5d1114, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+  pickupRange: 1.5
+  checkInterval: 0.2
+  database: {fileID: 11400000, guid: 79762e7cec6c04848bfda8b22f762633, type: 2}
 --- !u!1 &8440177710997439166
 GameObject:
   m_ObjectHideFlags: 0

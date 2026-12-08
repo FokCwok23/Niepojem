@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Unity.Netcode;
 
 public class PauseMenu : MonoBehaviour
 {
@@ -13,31 +12,46 @@ public class PauseMenu : MonoBehaviour
     private void Start()
     {
         IsPaused = false;
+
+        if (pausePanel == null)
+        {
+            Debug.LogError("[PauseMenu] PausePanel not assigned!", this);
+            return;
+        }
+
         pausePanel.SetActive(false);
 
         if (settingsPanel != null)
             settingsPanel.SetActive(false);
+
+        Debug.Log("[PauseMenu] Initialized: " +
+            gameObject.scene.name);
     }
 
     private void Update()
-{
-    if (Input.GetKeyDown(KeyCode.Escape))
     {
-        Debug.Log("ESC zostal nacisniety!");
+        if (Keyboard.current == null)
+            return;
 
-        if (IsPaused)
+        if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
-            ResumeGame();
-        }
-        else
-        {
-            PauseGame();
+            Debug.Log("[PauseMenu] ESC pressed");
+
+            if (IsPaused)
+                ResumeGame();
+            else
+                PauseGame();
         }
     }
-}
 
     public void PauseGame()
     {
+        if (pausePanel == null)
+        {
+            Debug.LogError("[PauseMenu] Missing PausePanel!");
+            return;
+        }
+
         IsPaused = true;
 
         pausePanel.SetActive(true);
@@ -50,7 +64,8 @@ public class PauseMenu : MonoBehaviour
     {
         IsPaused = false;
 
-        pausePanel.SetActive(false);
+        if (pausePanel != null)
+            pausePanel.SetActive(false);
 
         if (settingsPanel != null)
             settingsPanel.SetActive(false);
@@ -58,7 +73,7 @@ public class PauseMenu : MonoBehaviour
 
     public void OpenSettings()
     {
-        if (settingsPanel == null)
+        if (settingsPanel == null || pausePanel == null)
             return;
 
         pausePanel.SetActive(false);
@@ -70,7 +85,8 @@ public class PauseMenu : MonoBehaviour
         if (settingsPanel != null)
             settingsPanel.SetActive(false);
 
-        pausePanel.SetActive(true);
+        if (pausePanel != null)
+            pausePanel.SetActive(true);
     }
 
     public void LeaveGame()
@@ -78,9 +94,7 @@ public class PauseMenu : MonoBehaviour
         IsPaused = false;
 
         if (SessionManager.Instance != null)
-        {
             SessionManager.Instance.LeaveGame();
-        }
     }
 
     private void OnDestroy()

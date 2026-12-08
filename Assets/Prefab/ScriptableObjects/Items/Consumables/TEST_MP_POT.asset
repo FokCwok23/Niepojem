@@ -9,16 +9,22 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4309408091a94e248bfdaa011b8a0f6d, type: 3}
+  m_Script: {fileID: 11500000, guid: 1d7c86e203c10b24bb0fec2979210c6b, type: 3}
   m_Name: TEST_MP_POT
   m_EditorClassIdentifier: 
   itemId: TEST_MP_POT
-  itemName: TEST MP POT
+  itemName: TEST_MP_POT
   description: TEST_MP_POT
   icon: {fileID: 0}
-  itemType: 3
+  itemType: 0
   rarity: 0
-  stackable: 1
-  maxStackSize: 99
+  stackable: 0
+  maxStackSize: 1
   requiredLevel: 1
-  sellPrice: 5
+  sellPrice: 0
+  effects:
+  - effectType: 1
+    amount: 50
+    duration: 0
+  usableInHub: 1
+  usableInDungeon: 1

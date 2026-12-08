@@ -28,12 +28,18 @@ MonoBehaviour:
     intelligence: 0
     vitality: 5
     luck: 0
+  armor: 0
+  magicResistance: 0
   weaponType: 0
   attackType: 0
   damageType: 0
-  baseDamage: 20
   attackSpeed: 1.2
   attackRange: 2
+  strengthScaling: 1.6
+  dexterityScaling: 0
+  intelligenceScaling: 0
+  vitalityScaling: 0
+  luckScaling: 0
   criticalChance: 5
   criticalMultiplier: 1.5
   staminaCost: 5
