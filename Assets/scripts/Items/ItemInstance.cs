@@ -22,29 +22,33 @@ public class ItemInstance
     }
 
     public static ItemInstance Create(ItemData data)
+{
+    if (data == null || string.IsNullOrWhiteSpace(data.itemId))
+        return null;
+
+    bool isEquipment =
+        data.itemType == ItemType.Weapon ||
+        data.itemType == ItemType.Armor ||
+        data.itemType == ItemType.Accessory;
+
+    ItemInstance instance = new ItemInstance();
+
+    instance.instanceId = System.Guid.NewGuid().ToString();
+    instance.itemId = data.itemId;
+    instance.upgradeLevel = 0;
+
+    if (isEquipment)
     {
-        if (data == null ||
-            string.IsNullOrWhiteSpace(data.itemId))
-        {
-            throw new ArgumentException(
-                "Invalid item definition.");
-        }
-
-        bool equipment = IsEquipment(data);
-
-        return new ItemInstance
-        {
-            instanceId = Guid.NewGuid().ToString("D"),
-            itemId = data.itemId,
-
-            rarity = equipment
-                ? (ItemRarity)UnityEngine.Random.Range(
-                    0, (int)ItemRarity.Legendary + 1)
-                : data.rarity,
-
-            upgradeLevel = 0
-        };
+        instance.rarity =
+            (ItemRarity)UnityEngine.Random.Range(0, 5);
     }
+    else
+    {
+        instance.rarity = data.rarity;
+    }
+
+    return instance;
+}
 
     public ItemData GetData(ItemDatabase database)
     {

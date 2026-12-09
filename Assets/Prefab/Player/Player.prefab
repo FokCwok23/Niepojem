@@ -58,6 +58,9 @@ GameObject:
   - component: {fileID: 8404704082692698218}
   - component: {fileID: 740736465063946150}
   - component: {fileID: -2047246019448595097}
+  - component: {fileID: -6242283850381376863}
+  - component: {fileID: -2481354167389666540}
+  - component: {fileID: 4796118107158379937}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1339,6 +1342,47 @@ MonoBehaviour:
   pickupRange: 1.5
   checkInterval: 0.2
   database: {fileID: 11400000, guid: 79762e7cec6c04848bfda8b22f762633, type: 2}
+--- !u!114 &-6242283850381376863
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20415bdf75ee34344983634ed7af55f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+  startingCapacity: 20
+  database: {fileID: 11400000, guid: 79762e7cec6c04848bfda8b22f762633, type: 2}
+--- !u!114 &-2481354167389666540
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed10d8de63f1add44b013788838df233, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &4796118107158379937
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c7b48df3613495498b791c9fbef8d1f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &8440177710997439166
 GameObject:
   m_ObjectHideFlags: 0

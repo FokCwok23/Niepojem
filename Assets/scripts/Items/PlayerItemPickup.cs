@@ -1,11 +1,12 @@
-using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 
 [RequireComponent(typeof(PlayerStats))]
+[RequireComponent(typeof(PlayerInventory))]
 public class PlayerItemPickup : NetworkBehaviour
 {
     [Header("Pickup Settings")]
+
     [SerializeField, Min(0.1f)]
     private float pickupRange = 1.5f;
 
@@ -13,16 +14,20 @@ public class PlayerItemPickup : NetworkBehaviour
     private float checkInterval = 0.2f;
 
     [Header("References")]
-    [SerializeField] private ItemDatabase database;
+
+    [SerializeField]
+    private ItemDatabase database;
 
     private PlayerStats playerStats;
-    private float nextCheckTime;
+    private PlayerInventory playerInventory;
 
-    private readonly List<ItemStack> collectedItems = new();
+    private float nextCheckTime;
 
     private void Awake()
     {
         playerStats = GetComponent<PlayerStats>();
+
+        playerInventory = GetComponent<PlayerInventory>();
     }
 
     private void Update()
@@ -44,10 +49,11 @@ public class PlayerItemPickup : NetworkBehaviour
 
     private void CheckNearbyItems()
     {
-        Collider2D[] colliders = Physics2D.OverlapCircleAll(
-            transform.position,
-            pickupRange
-        );
+        Collider2D[] colliders =
+            Physics2D.OverlapCircleAll(
+                transform.position,
+                pickupRange
+            );
 
         foreach (Collider2D hit in colliders)
         {
@@ -82,16 +88,12 @@ public class PlayerItemPickup : NetworkBehaviour
         if (stack == null || !stack.IsValid(database))
             return false;
 
-        ItemData data = stack.item.GetData(database);
+        // Próba dodania do ekwipunku
 
-        // Temporary inventory for testing.
-        collectedItems.Add(stack);
+        if (!playerInventory.TryAddItem(stack))
+            return false;
 
-        Debug.Log(
-            $"[Pickup] Player {OwnerClientId} collected " +
-            $"{stack.amount}x {data.itemName} | " +
-            $"{stack.item.rarity} +{stack.item.upgradeLevel}"
-        );
+        // Usunięcie przedmiotu dopiero po dodaniu
 
         worldItem.NetworkObject.Despawn(true);
 

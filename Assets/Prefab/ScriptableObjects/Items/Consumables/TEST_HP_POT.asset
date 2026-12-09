@@ -15,11 +15,11 @@ MonoBehaviour:
   itemId: TEST_HP_POT
   itemName: TEST_HP_POT
   description: TEST_HP_POT
-  icon: {fileID: 0}
-  itemType: 0
+  icon: {fileID: -2413806693520163455, guid: ebe73ca9363db456bacf42c025bb4847, type: 3}
+  itemType: 3
   rarity: 0
-  stackable: 0
-  maxStackSize: 1
+  stackable: 1
+  maxStackSize: 20
   requiredLevel: 1
   sellPrice: 0
   effects:

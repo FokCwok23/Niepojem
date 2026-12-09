@@ -39,10 +39,21 @@ public class ExperienceOrbTester : MonoBehaviour
         Vector3 position = player.transform.position
             + Vector3.right * spawnDistance;
 
-        if (forParty)
-        {
-            spawner.SpawnForParty(testExperience, position);
-        }
+      if (forParty)
+{
+    if (PartyExperienceManager.Instance == null)
+    {
+        Debug.LogError("Missing PartyExperienceManager!");
+        return;
+    }
+
+    PartyExperienceManager.Instance.GrantExperience(
+        testExperience,
+        position
+    );
+
+    Debug.Log("[TEST] Party Experience Integration");
+}
         else
         {
             spawner.SpawnForPlayer(

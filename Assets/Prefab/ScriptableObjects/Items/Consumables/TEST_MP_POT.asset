@@ -16,10 +16,10 @@ MonoBehaviour:
   itemName: TEST_MP_POT
   description: TEST_MP_POT
   icon: {fileID: 0}
-  itemType: 0
+  itemType: 3
   rarity: 0
-  stackable: 0
-  maxStackSize: 1
+  stackable: 1
+  maxStackSize: 20
   requiredLevel: 1
   sellPrice: 0
   effects:

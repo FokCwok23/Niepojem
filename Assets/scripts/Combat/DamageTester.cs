@@ -69,7 +69,10 @@ if (Input.GetKeyDown(KeyCode.F10))
             return;
 
         if (Input.GetKeyDown(KeyCode.F12))
-            PartyExperienceManager.GrantExperience(500);
+            PartyExperienceManager.Instance.GrantExperience(
+    500,
+    transform.position
+);
 
         if (Input.GetKeyDown(KeyCode.F1))
         {

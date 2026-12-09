@@ -1,19 +1,61 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using Unity.Netcode;
 
-public static class PartyExperienceManager
+public class PartyExperienceManager : MonoBehaviour
 {
-    public static void GrantExperience(int amount)
+    public static PartyExperienceManager Instance
     {
-        var manager = NetworkManager.Singleton;
-        if (manager == null || !manager.IsListening || !manager.IsServer || amount <= 0 ||
-            SceneManager.GetActiveScene().name != "MapaTEST") return;
-        foreach (var client in manager.ConnectedClientsList)
+        get;
+        private set;
+    }
+
+    [Header("References")]
+    [SerializeField]
+    private ExperienceOrbSpawner experienceOrbSpawner;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
         {
-            if (client.PlayerObject == null) continue;
-            var character = client.PlayerObject.GetComponent<PlayerCharacter>();
-            if (character != null) character.AddExperience(amount);
+            Destroy(this);
+            return;
         }
+
+        Instance = this;
+    }
+
+    public void GrantExperience(
+        int amount,
+        Vector3 position)
+    {
+        NetworkManager manager = NetworkManager.Singleton;
+
+        if (manager == null ||
+            !manager.IsListening ||
+            !manager.IsServer)
+            return;
+
+        if (amount <= 0)
+            return;
+
+        if (experienceOrbSpawner == null)
+        {
+            Debug.LogError(
+                "[PartyEXP] Missing ExperienceOrbSpawner!"
+            );
+
+            return;
+        }
+
+        experienceOrbSpawner.SpawnForParty(
+            amount,
+            position
+        );
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
     }
 }
