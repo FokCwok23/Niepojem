@@ -14,13 +14,24 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private ItemDatabase database;
 
     private PlayerInventory playerInventory;
+    private HotbarUI hotbarUI;
 
     private readonly List<InventorySlotUI> slots =
         new List<InventorySlotUI>();
 
     public bool IsOpen =>
         inventoryPanel != null &&
-        inventoryPanel.activeSelf;
+        inventoryPanel.activeInHierarchy;
+
+    public bool CanInteract =>
+        IsOpen &&
+        !PauseMenu.IsPaused &&
+        CanOpenInventory();
+
+    private void Awake()
+    {
+        hotbarUI = GetComponent<HotbarUI>();
+    }
 
     private void Start()
     {
@@ -32,17 +43,13 @@ public class InventoryUI : MonoBehaviour
         FindLocalInventory();
 
         if (IsOpen && !CanOpenInventory())
-        {
             CloseInventory();
-        }
 
         if (Keyboard.current == null)
             return;
 
         if (Keyboard.current.tabKey.wasPressedThisFrame)
-        {
             ToggleInventory();
-        }
     }
 
     // ==============================
@@ -81,7 +88,6 @@ public class InventoryUI : MonoBehaviour
             return;
 
         CloseInventory();
-
         UnbindInventory();
 
         playerInventory = currentInventory;
@@ -122,12 +128,9 @@ public class InventoryUI : MonoBehaviour
         PlayerStats stats =
             playerInventory.GetComponent<PlayerStats>();
 
-        if (stats == null ||
-            !stats.IsInitialized.Value ||
-            !stats.IsAlive)
-            return false;
-
-        return true;
+        return stats != null &&
+               stats.IsInitialized.Value &&
+               stats.IsAlive;
     }
 
     // ==============================
@@ -144,10 +147,8 @@ public class InventoryUI : MonoBehaviour
 
     public void OpenInventory()
     {
-        if (inventoryPanel == null)
-            return;
-
-        if (PauseMenu.IsPaused)
+        if (inventoryPanel == null ||
+            PauseMenu.IsPaused)
             return;
 
         FindLocalInventory();
@@ -179,6 +180,51 @@ public class InventoryUI : MonoBehaviour
     }
 
     // ==============================
+    // GLOBAL SLOT ACCESS
+    // ==============================
+
+    public InventorySlotUI GetSlotByGlobalIndex(
+        int globalIndex)
+    {
+        if (playerInventory == null ||
+            globalIndex < 0 ||
+            globalIndex >= playerInventory.GetSyncedCapacity())
+            return null;
+
+        if (playerInventory.IsSyncedHotbarIndex(globalIndex))
+        {
+            if (hotbarUI == null)
+                hotbarUI = GetComponent<HotbarUI>();
+
+            return hotbarUI != null
+                ? hotbarUI.GetSlot(globalIndex)
+                : null;
+        }
+
+        int localIndex =
+            globalIndex - InventoryData.BackpackStartIndex;
+
+        if (localIndex < 0 ||
+            localIndex >= slots.Count)
+            return null;
+
+        return slots[localIndex];
+    }
+
+    public bool IsValidStorageSlot(
+        InventorySlotUI slot)
+    {
+        if (slot == null ||
+            !slot.isActiveAndEnabled ||
+            slot.GetComponent<EquipmentSlotUI>() != null)
+            return false;
+
+        return GetSlotByGlobalIndex(
+            slot.SlotIndex
+        ) == slot;
+    }
+
+    // ==============================
     // CONSUMABLE USAGE
     // ==============================
 
@@ -187,10 +233,8 @@ public class InventoryUI : MonoBehaviour
     {
         if (sourceSlot == null ||
             sourceSlot.IsEmpty ||
-            database == null)
-            return false;
-
-        if (!IsOpen || PauseMenu.IsPaused)
+            database == null ||
+            !CanInteract)
             return false;
 
         if (InventoryDragManager.Instance != null &&
@@ -203,23 +247,11 @@ public class InventoryUI : MonoBehaviour
 
         FindLocalInventory();
 
-        if (!IsOpen || !CanOpenInventory())
+        if (!CanInteract ||
+            !IsValidStorageSlot(sourceSlot))
             return false;
 
         int slotIndex = sourceSlot.SlotIndex;
-
-        if (slotIndex < 0 ||
-            slotIndex >= slots.Count ||
-            slotIndex >= playerInventory.GetSyncedCapacity())
-            return false;
-
-        // Only allow actual backpack slots.
-
-        if (slots[slotIndex] != sourceSlot)
-            return false;
-
-        if (sourceSlot.GetComponent<EquipmentSlotUI>() != null)
-            return false;
 
         InventorySlotNetworkData expectedSource =
             sourceSlot.SlotData;
@@ -240,8 +272,6 @@ public class InventoryUI : MonoBehaviour
             !(data is ConsumableData))
             return false;
 
-        // Request server-side usage.
-
         playerInventory.RequestUseConsumableRpc(
             slotIndex,
             expectedSource
@@ -251,7 +281,7 @@ public class InventoryUI : MonoBehaviour
     }
 
     // ==============================
-    // GENERATE SLOTS
+    // GENERATE BACKPACK SLOTS
     // ==============================
 
     private void GenerateSlots(int capacity)
@@ -275,7 +305,11 @@ public class InventoryUI : MonoBehaviour
 
         while (slots.Count < capacity)
         {
-            int index = slots.Count;
+            int localIndex = slots.Count;
+
+            int globalIndex =
+                InventoryData.BackpackStartIndex +
+                localIndex;
 
             InventorySlotUI newSlot = Instantiate(
                 slotPrefab,
@@ -283,9 +317,9 @@ public class InventoryUI : MonoBehaviour
             );
 
             newSlot.gameObject.name =
-                $"InventorySlot_{index + 1:00}";
+                $"InventorySlot_{localIndex + 1:00}";
 
-            newSlot.Initialize(index);
+            newSlot.Initialize(globalIndex);
 
             slots.Add(newSlot);
         }
@@ -301,14 +335,14 @@ public class InventoryUI : MonoBehaviour
             return;
 
         int capacity =
-            playerInventory.GetSyncedCapacity();
+            playerInventory.GetSyncedBackpackCapacity();
 
         GenerateSlots(capacity);
 
         for (int i = 0; i < slots.Count; i++)
         {
             InventorySlotNetworkData data =
-                playerInventory.GetSyncedSlot(i);
+                playerInventory.GetSyncedBackpackSlot(i);
 
             slots[i].Refresh(data, database);
         }
@@ -328,21 +362,34 @@ public class InventoryUI : MonoBehaviour
 
         if (change.Type ==
             NetworkListEvent<InventorySlotNetworkData>
-                .EventType.Value &&
-            change.Index >= 0 &&
-            change.Index < slots.Count)
+                .EventType.Value)
         {
-            slots[change.Index].Refresh(
-                playerInventory.GetSyncedSlot(change.Index),
-                database
-            );
+            // Hotbar updates are handled by HotbarUI.
 
-            RefreshCapacity();
+            if (playerInventory.IsSyncedHotbarIndex(
+                change.Index))
+                return;
+
+            int localIndex =
+                change.Index -
+                InventoryData.BackpackStartIndex;
+
+            if (localIndex >= 0 &&
+                localIndex < slots.Count)
+            {
+                slots[localIndex].Refresh(
+                    playerInventory.GetSyncedSlot(
+                        change.Index
+                    ),
+                    database
+                );
+
+                RefreshCapacity();
+                return;
+            }
         }
-        else
-        {
-            RefreshInventory();
-        }
+
+        RefreshInventory();
     }
 
     // ==============================
@@ -356,10 +403,10 @@ public class InventoryUI : MonoBehaviour
             return;
 
         int used =
-            playerInventory.GetSyncedUsedSlots();
+            playerInventory.GetSyncedUsedBackpackSlots();
 
         int capacity =
-            playerInventory.GetSyncedCapacity();
+            playerInventory.GetSyncedBackpackCapacity();
 
         capacityText.text = $"{used}/{capacity}";
 
@@ -397,6 +444,8 @@ public class InventoryUI : MonoBehaviour
     private void OnDisable()
     {
         CloseInventory();
+        UnbindInventory();
+        ClearSlots();
     }
 
     private void OnDestroy()

@@ -40,7 +40,7 @@ public class SplitStackUI : MonoBehaviour
     private int sourceIndex = -1;
     private int targetIndex = -1;
     private int selectedAmount = 1;
-
+private InventoryUI inventoryUI;
     private SelectionMode currentMode = SelectionMode.Split;
 
     private Vector2 dropPosition;
@@ -60,7 +60,7 @@ public class SplitStackUI : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-
+inventoryUI = GetComponent<InventoryUI>();
         amountSlider.wholeNumbers = true;
 
         amountSlider.onValueChanged.AddListener(
@@ -69,7 +69,11 @@ public class SplitStackUI : MonoBehaviour
 
         Close();
     }
-
+private bool CanInteractWithInventory()
+{
+    return inventoryUI != null &&
+           inventoryUI.CanInteract;
+}
     private void Update()
     {
         if (!IsOpen)
@@ -122,61 +126,61 @@ public class SplitStackUI : MonoBehaviour
     // SHIFT + CLICK
     // ==============================
 
-    public void Open(InventorySlotUI sourceSlot)
+public void Open(InventorySlotUI sourceSlot)
+{
+    if (!CanInteractWithInventory())
+        return;
+
+    if (sourceSlot == null ||
+        sourceSlot.IsEmpty ||
+        sourceSlot.SlotData.Amount <= 1 ||
+        IsOpen ||
+        PauseMenu.IsPaused)
+        return;
+
+    if (!inventoryUI.IsValidStorageSlot(sourceSlot))
+        return;
+
+    PlayerInventory inventory =
+        GetLocalInventory();
+
+    if (inventory == null)
+        return;
+
+    InventorySlotUI firstEmptySlot = null;
+
+    int capacity = inventory.GetSyncedCapacity();
+
+    // Hotbar first, backpack second.
+
+    for (int i = 0; i < capacity; i++)
     {
-        if (sourceSlot == null ||
-            sourceSlot.IsEmpty ||
-            sourceSlot.SlotData.Amount <= 1 ||
-            IsOpen ||
-            PauseMenu.IsPaused)
-            return;
+        if (i == sourceSlot.SlotIndex)
+            continue;
 
-        if (sourceSlot.GetComponent<EquipmentSlotUI>() != null)
-            return;
+        if (!inventory.GetSyncedSlot(i).IsEmpty)
+            continue;
 
-        PlayerInventory inventory =
-            GetLocalInventory();
+        InventorySlotUI slot =
+            inventoryUI.GetSlotByGlobalIndex(i);
 
-        if (inventory == null)
-            return;
+        if (slot == null ||
+            !slot.IsEmpty ||
+            !inventoryUI.IsValidStorageSlot(slot))
+            continue;
 
-        InventorySlotUI[] slots =
-            GetComponentsInChildren<InventorySlotUI>(false);
-
-        InventorySlotUI firstEmptySlot = null;
-
-        foreach (InventorySlotUI slot in slots)
-        {
-            if (slot == sourceSlot)
-                continue;
-
-            if (slot.GetComponent<EquipmentSlotUI>() != null)
-                continue;
-
-            if (slot.SlotIndex < 0 ||
-                slot.SlotIndex >= inventory.GetSyncedCapacity())
-                continue;
-
-            if (!slot.IsEmpty ||
-                !inventory.GetSyncedSlot(slot.SlotIndex).IsEmpty)
-                continue;
-
-            if (firstEmptySlot == null ||
-                slot.SlotIndex < firstEmptySlot.SlotIndex)
-            {
-                firstEmptySlot = slot;
-            }
-        }
-
-        if (firstEmptySlot == null)
-        {
-            Debug.Log("[SplitStack] Inventory is full!");
-            return;
-        }
-
-        Open(sourceSlot, firstEmptySlot);
+        firstEmptySlot = slot;
+        break;
     }
 
+    if (firstEmptySlot == null)
+    {
+        Debug.Log("[SplitStack] Inventory is full!");
+        return;
+    }
+
+    Open(sourceSlot, firstEmptySlot);
+}
     // ==============================
     // SHIFT + DRAG TO SLOT
     // ==============================
@@ -185,6 +189,12 @@ public class SplitStackUI : MonoBehaviour
         InventorySlotUI sourceSlot,
         InventorySlotUI targetSlot)
     {
+        if (!CanInteractWithInventory())
+    return;
+
+if (!inventoryUI.IsValidStorageSlot(sourceSlot) ||
+    !inventoryUI.IsValidStorageSlot(targetSlot))
+    return;
         if (sourceSlot == null ||
             targetSlot == null ||
             IsOpen ||
@@ -245,6 +255,11 @@ public class SplitStackUI : MonoBehaviour
         InventorySlotUI sourceSlot,
         Vector2 worldPosition)
     {
+        if (!CanInteractWithInventory())
+    return;
+
+if (!inventoryUI.IsValidStorageSlot(sourceSlot))
+    return;
         if (sourceSlot == null ||
             sourceSlot.IsEmpty ||
             sourceSlot.SlotData.Amount <= 1 ||
@@ -387,6 +402,8 @@ public class SplitStackUI : MonoBehaviour
 
     private bool IsSelectionValid()
     {
+        if (!CanInteractWithInventory())
+    return false;
         if (PauseMenu.IsPaused)
             return false;
 

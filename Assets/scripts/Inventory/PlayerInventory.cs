@@ -28,7 +28,14 @@ private bool dropInProgress;
     public NetworkList<InventorySlotNetworkData> NetworkSlots
         => networkSlots;
 
-    public int Capacity => inventory?.Capacity ?? 0;
+   public int Capacity =>
+    inventory?.Capacity ?? 0;
+
+public int BackpackCapacity =>
+    inventory?.BackpackCapacity ?? 0;
+
+public int HotbarCapacity =>
+    InventoryData.HotbarCapacity;
 
     private void Awake()
     {
@@ -49,10 +56,12 @@ private bool dropInProgress;
 
         SynchronizeInventory();
 
-        Debug.Log(
-            $"[Inventory] Player {OwnerClientId} " +
-            $"initialized with {Capacity} slots."
-        );
+Debug.Log(
+    $"[Inventory] Player {OwnerClientId} initialized.\n" +
+    $"Hotbar capacity: {HotbarCapacity}\n" +
+    $"Backpack capacity: {BackpackCapacity}\n" +
+    $"Total capacity: {Capacity}"
+);
     }
 
     // ==============================
@@ -81,7 +90,69 @@ private bool dropInProgress;
     {
         return inventory != null && inventory.IsFull();
     }
+// ==============================
+// HOTBAR & BACKPACK ACCESS
+// ==============================
 
+public bool IsHotbarIndex(int index)
+{
+    return inventory != null &&
+           inventory.IsHotbarIndex(index);
+}
+
+public bool IsBackpackIndex(int index)
+{
+    return inventory != null &&
+           inventory.IsBackpackIndex(index);
+}
+
+public InventorySlot GetHotbarSlot(int localIndex)
+{
+    if (!IsServer || inventory == null)
+        return null;
+
+    return inventory.GetHotbarSlot(localIndex);
+}
+
+public InventorySlot GetBackpackSlot(int localIndex)
+{
+    if (!IsServer || inventory == null)
+        return null;
+
+    return inventory.GetBackpackSlot(localIndex);
+}
+
+public int GetUsedHotbarSlots()
+{
+    return inventory?.GetUsedHotbarSlots() ?? 0;
+}
+
+public int GetUsedBackpackSlots()
+{
+    return inventory?.GetUsedBackpackSlots() ?? 0;
+}
+
+public int GetFreeHotbarSlots()
+{
+    return inventory?.GetFreeHotbarSlots() ?? 0;
+}
+
+public int GetFreeBackpackSlots()
+{
+    return inventory?.GetFreeBackpackSlots() ?? 0;
+}
+
+public bool IsHotbarFull()
+{
+    return inventory != null &&
+           inventory.IsHotbarFull();
+}
+
+public bool IsBackpackFull()
+{
+    return inventory != null &&
+           inventory.IsBackpackFull();
+}
     // ==============================
     // AVAILABLE SPACE
     // ==============================
@@ -221,55 +292,291 @@ if (ContainsInstance(stack.item.instanceId))
 
         return false;
     }
+// ==============================
+// AVAILABLE ITEM CAPACITY
+// ==============================
 
-    // ==============================
-    // ADDING & STACKING
-    // ==============================
+public int GetAvailableItemSpace(ItemStack stack)
+{
+    if (!IsServer ||
+        !IsSpawned ||
+        inventory == null ||
+        database == null ||
+        stack == null ||
+        !stack.IsValid(database))
+        return 0;
 
-    public bool TryAddItem(ItemStack stack)
+    if (ContainsInstance(stack.item.instanceId))
+        return 0;
+
+    long availableSpace = 0;
+
+    int maxStack = stack.GetMaxStack(database);
+
+    for (int i = 0; i < Capacity; i++)
     {
-        if (!CanAddItem(stack))
+        InventorySlot slot = inventory.GetSlot(i);
+
+        if (slot == null)
+            continue;
+
+        if (slot.IsEmpty)
+        {
+            availableSpace += maxStack;
+        }
+        else if (slot.stack.CanStackWith(stack, database))
+        {
+            availableSpace +=
+                slot.stack.GetFreeSpace(database);
+        }
+
+        if (availableSpace >= int.MaxValue)
+            return int.MaxValue;
+    }
+
+    return (int)availableSpace;
+}
+
+// ==============================
+// PARTIAL ITEM ADDING
+// ==============================
+
+public int TryAddItemPartial(ItemStack stack)
+{
+    if (!IsServer ||
+        !IsSpawned ||
+        inventory == null ||
+        database == null ||
+        stack == null ||
+        !stack.IsValid(database) ||
+        dropInProgress ||
+        consumableUseInProgress)
+        return 0;
+
+    PlayerStats stats = GetComponent<PlayerStats>();
+
+    if (stats == null ||
+        !stats.IsInitialized.Value ||
+        !stats.IsAlive)
+        return 0;
+
+    int availableSpace =
+        GetAvailableItemSpace(stack);
+
+    if (availableSpace <= 0)
+        return 0;
+
+    int amountToAdd = Mathf.Min(
+        stack.amount,
+        availableSpace
+    );
+
+    if (amountToAdd <= 0)
+        return 0;
+
+    ItemStack incomingStack = CloneStack(
+        stack,
+        amountToAdd
+    );
+
+    // A partial pickup creates a separate instance.
+
+    if (amountToAdd < stack.amount)
+    {
+        incomingStack.item.instanceId =
+            System.Guid.NewGuid().ToString("D");
+    }
+
+    if (!incomingStack.IsValid(database))
+        return 0;
+
+    if (!TryAddItem(incomingStack))
+        return 0;
+
+    return amountToAdd;
+}
+    // ==============================
+// ADDING & STACKING
+// ==============================
+
+public bool TryAddItem(ItemStack stack)
+{
+    if (!CanAddItem(stack) ||
+        dropInProgress ||
+        consumableUseInProgress)
+        return false;
+
+    int remainingAmount = stack.amount;
+
+    var changes =
+        new System.Collections.Generic.Dictionary<int, ItemStack>();
+
+    // Priority 1: Merge hotbar stacks.
+
+    PlanMergeIntoRange(
+        stack,
+        ref remainingAmount,
+        0,
+        HotbarCapacity,
+        changes
+    );
+
+    // Priority 2: Empty hotbar slot.
+
+    PlanEmptySlot(
+        stack,
+        ref remainingAmount,
+        inventory.FindEmptyHotbarSlot(),
+        changes
+    );
+
+    // Priority 3: Merge backpack stacks.
+
+    PlanMergeIntoRange(
+        stack,
+        ref remainingAmount,
+        InventoryData.BackpackStartIndex,
+        Capacity,
+        changes
+    );
+
+    // Priority 4: Empty backpack slot.
+
+    PlanEmptySlot(
+        stack,
+        ref remainingAmount,
+        inventory.FindEmptyBackpackSlot(),
+        changes
+    );
+
+    // Reject incomplete operations.
+
+    if (remainingAmount != 0)
+        return false;
+
+    // Validate all planned changes.
+
+    foreach (var change in changes)
+    {
+        if (!inventory.IsValidIndex(change.Key))
             return false;
 
-        int originalAmount = stack.amount;
+        if (inventory.GetSlot(change.Key) == null)
+            return false;
 
-        ItemData data = stack.item.GetData(database);
+        if (change.Value == null ||
+            !change.Value.IsValid(database))
+            return false;
+    }
 
-        for (int i = 0; i < Capacity; i++)
-        {
-            if (stack.amount <= 0)
-                break;
+    // Commit inventory changes.
 
-            InventorySlot slot = inventory.GetSlot(i);
+    foreach (var change in changes)
+    {
+        inventory.GetSlot(change.Key).stack =
+            change.Value;
+    }
 
-            if (slot == null || slot.IsEmpty)
-                continue;
+    SynchronizeInventory();
 
-            if (!slot.stack.CanStackWith(stack, database))
-                continue;
+    Debug.Log(
+        $"[Inventory] Player {OwnerClientId} " +
+        $"added {stack.amount}x {stack.item.itemId}."
+    );
 
-            slot.stack.Merge(stack, database);
-        }
+    return true;
+}
 
-        if (stack.amount > 0)
-        {
-            int emptyIndex = inventory.FindEmptySlot();
+// ==============================
+// PLAN STACK MERGING
+// ==============================
 
-            if (emptyIndex == -1)
-                return false;
+private void PlanMergeIntoRange(
+    ItemStack incomingStack,
+    ref int remainingAmount,
+    int startIndex,
+    int endIndex,
+    System.Collections.Generic.Dictionary<int, ItemStack> changes)
+{
+    endIndex = Mathf.Min(endIndex, Capacity);
 
-            inventory.GetSlot(emptyIndex).stack = stack;
-        }
+    for (int i = startIndex; i < endIndex; i++)
+    {
+        if (remainingAmount <= 0)
+            break;
 
-        SynchronizeInventory();
+        InventorySlot slot = inventory.GetSlot(i);
 
-        Debug.Log(
-            $"[Inventory] Player {OwnerClientId} added " +
-            $"{originalAmount}x {data.itemName}."
+        if (slot == null || slot.IsEmpty)
+            continue;
+
+        if (!slot.stack.CanStackWith(
+            incomingStack, database))
+            continue;
+
+        int transferred = Mathf.Min(
+            remainingAmount,
+            slot.stack.GetFreeSpace(database)
         );
 
-        return true;
+        if (transferred <= 0)
+            continue;
+
+        ItemStack replacement = CloneStack(
+            slot.stack,
+            slot.stack.amount + transferred
+        );
+
+        changes[i] = replacement;
+
+        remainingAmount -= transferred;
     }
+}
+
+// ==============================
+// PLAN EMPTY SLOT
+// ==============================
+
+private void PlanEmptySlot(
+    ItemStack incomingStack,
+    ref int remainingAmount,
+    int slotIndex,
+    System.Collections.Generic.Dictionary<int, ItemStack> changes)
+{
+    if (remainingAmount <= 0 || slotIndex < 0)
+        return;
+
+    InventorySlot slot = inventory.GetSlot(slotIndex);
+
+    if (slot == null || !slot.IsEmpty)
+        return;
+
+    changes[slotIndex] = CloneStack(
+        incomingStack,
+        remainingAmount
+    );
+
+    remainingAmount = 0;
+}
+
+// ==============================
+// CLONE ITEM STACK
+// ==============================
+
+private ItemStack CloneStack(
+    ItemStack source,
+    int amount)
+{
+    ItemInstance clonedItem = new ItemInstance
+    {
+        instanceId = source.item.instanceId,
+        itemId = source.item.itemId,
+        rarity = source.item.rarity,
+        upgradeLevel = source.item.upgradeLevel
+    };
+
+    return new ItemStack(clonedItem, amount);
+}
 
     // ==============================
     // REMOVING ITEMS
@@ -518,7 +825,157 @@ if (ContainsInstance(stack.item.instanceId))
 
         return usedSlots;
     }
+// ==============================
+// SYNCED HOTBAR & BACKPACK DATA
+// ==============================
 
+public int GetSyncedHotbarCapacity()
+{
+    return Mathf.Min(
+        InventoryData.HotbarCapacity,
+        GetSyncedCapacity()
+    );
+}
+
+public int GetSyncedBackpackCapacity()
+{
+    return Mathf.Max(
+        0,
+        GetSyncedCapacity() -
+        InventoryData.HotbarCapacity
+    );
+}
+
+// ==============================
+// SYNCED INDEX VALIDATION
+// ==============================
+
+public bool IsSyncedHotbarIndex(int index)
+{
+    return index >= 0 &&
+           index < GetSyncedHotbarCapacity();
+}
+
+public bool IsSyncedBackpackIndex(int index)
+{
+    return index >= InventoryData.BackpackStartIndex &&
+           index < GetSyncedCapacity();
+}
+
+public int GetSyncedHotbarIndex(int localIndex)
+{
+    if (!IsSyncedHotbarIndex(localIndex))
+        return -1;
+
+    return localIndex;
+}
+
+public int GetSyncedBackpackIndex(int localIndex)
+{
+    if (localIndex < 0 ||
+        localIndex >= GetSyncedBackpackCapacity())
+        return -1;
+
+    return InventoryData.BackpackStartIndex +
+           localIndex;
+}
+
+// ==============================
+// SYNCED SLOT ACCESS
+// ==============================
+
+public InventorySlotNetworkData GetSyncedHotbarSlot(
+    int localIndex)
+{
+    int index = GetSyncedHotbarIndex(localIndex);
+
+    if (index == -1)
+        return default;
+
+    return GetSyncedSlot(index);
+}
+
+public InventorySlotNetworkData GetSyncedBackpackSlot(
+    int localIndex)
+{
+    int index = GetSyncedBackpackIndex(localIndex);
+
+    if (index == -1)
+        return default;
+
+    return GetSyncedSlot(index);
+}
+
+// ==============================
+// SYNCED USED SLOTS
+// ==============================
+
+public int GetSyncedUsedHotbarSlots()
+{
+    return CountSyncedUsedSlots(
+        0,
+        GetSyncedHotbarCapacity()
+    );
+}
+
+public int GetSyncedUsedBackpackSlots()
+{
+    return CountSyncedUsedSlots(
+        InventoryData.BackpackStartIndex,
+        GetSyncedCapacity()
+    );
+}
+
+private int CountSyncedUsedSlots(
+    int startIndex,
+    int endIndex)
+{
+    if (networkSlots == null)
+        return 0;
+
+    int usedSlots = 0;
+
+    endIndex = Mathf.Min(
+        endIndex,
+        networkSlots.Count
+    );
+
+    for (int i = startIndex; i < endIndex; i++)
+    {
+        if (!networkSlots[i].IsEmpty)
+            usedSlots++;
+    }
+
+    return usedSlots;
+}
+
+// ==============================
+// SYNCED FREE SLOTS
+// ==============================
+
+public int GetSyncedFreeHotbarSlots()
+{
+    return GetSyncedHotbarCapacity() -
+           GetSyncedUsedHotbarSlots();
+}
+
+public int GetSyncedFreeBackpackSlots()
+{
+    return GetSyncedBackpackCapacity() -
+           GetSyncedUsedBackpackSlots();
+}
+
+public bool IsSyncedHotbarFull()
+{
+    return GetSyncedHotbarCapacity() > 0 &&
+           GetSyncedFreeHotbarSlots() == 0;
+}
+
+public bool IsSyncedBackpackFull()
+{
+    return GetSyncedBackpackCapacity() > 0 &&
+           GetSyncedFreeBackpackSlots() == 0;
+}
     // ==============================
     // DEBUG
     // ==============================

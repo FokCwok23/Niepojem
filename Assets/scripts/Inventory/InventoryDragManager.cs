@@ -23,7 +23,8 @@ public class InventoryDragManager : MonoBehaviour
     [SerializeField] private RectTransform inventoryPanel;
 
     private Canvas canvas;
-
+private InventoryUI inventoryUI;
+private HotbarUI hotbarUI;
     private GameObject dragObject;
     private RectTransform dragRect;
 
@@ -41,7 +42,8 @@ public class InventoryDragManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-
+inventoryUI = GetComponent<InventoryUI>();
+hotbarUI = GetComponent<HotbarUI>();
         canvas = GetComponentInParent<Canvas>();
 
         if (canvas != null)
@@ -61,7 +63,11 @@ public class InventoryDragManager : MonoBehaviour
             );
         }
     }
-
+private bool CanInteractWithInventory()
+{
+    return inventoryUI != null &&
+           inventoryUI.CanInteract;
+}
     // ==============================
     // BEGIN DRAG
     // ==============================
@@ -73,6 +79,11 @@ public class InventoryDragManager : MonoBehaviour
         Vector2 screenPosition,
         bool splitDrag = false)
     {
+        if (!CanInteractWithInventory())
+    return false;
+
+if (!inventoryUI.IsValidStorageSlot(source))
+    return false;
         if (source == null ||
             sprite == null ||
             canvas == null ||
@@ -238,92 +249,114 @@ public class InventoryDragManager : MonoBehaviour
     // ==============================
 
     public void EndDrag(PointerEventData eventData)
+{
+    if (!CanInteractWithInventory() ||
+        SourceSlot == null ||
+        eventData == null ||
+        PauseMenu.IsPaused)
     {
-        if (SourceSlot == null ||
-            eventData == null ||
-            PauseMenu.IsPaused)
+        CancelDrag();
+        return;
+    }
+
+    if (!inventoryUI.IsValidStorageSlot(SourceSlot) ||
+        !SourceSlot.SlotData.Equals(sourceData))
+    {
+        CancelDrag();
+        return;
+    }
+
+    GameObject hitObject =
+        eventData.pointerCurrentRaycast.gameObject;
+
+    InventorySlotUI targetSlot = null;
+
+    if (hitObject != null)
+    {
+        targetSlot =
+            hitObject.GetComponentInParent<InventorySlotUI>();
+    }
+
+    // Released over backpack or hotbar slot.
+
+    if (targetSlot != null)
+    {
+        if (targetSlot == SourceSlot ||
+            !inventoryUI.IsValidStorageSlot(targetSlot))
         {
             CancelDrag();
             return;
         }
 
-        if (SourceSlot.GetComponent<EquipmentSlotUI>() != null ||
-            !SourceSlot.SlotData.Equals(sourceData))
+        if (isSplitDrag)
         {
-            CancelDrag();
-            return;
+            TrySplitToSlot(targetSlot);
         }
-
-        GameObject hitObject =
-            eventData.pointerCurrentRaycast.gameObject;
-
-        InventorySlotUI targetSlot = null;
-
-        if (hitObject != null)
+        else
         {
-            targetSlot =
-                hitObject.GetComponentInParent<InventorySlotUI>();
-        }
-
-        // Item released over inventory slot.
-
-        if (targetSlot != null)
-        {
-            if (targetSlot == SourceSlot ||
-                targetSlot.GetComponent<EquipmentSlotUI>() != null)
-            {
-                CancelDrag();
-                return;
-            }
-
-            if (isSplitDrag)
-            {
-                TrySplitToSlot(targetSlot);
-            }
-            else
-            {
-                TryMoveToSlot(targetSlot);
-            }
-
-            CancelDrag();
-            return;
-        }
-
-        // Item released outside inventory.
-
-        if (IsOutsideInventory(eventData.position) &&
-            !IsBlockingUI(hitObject))
-        {
-            TryDropToWorld(eventData.position);
+            TryMoveToSlot(targetSlot);
         }
 
         CancelDrag();
+        return;
     }
+
+    // Released outside all inventory panels.
+
+    if (IsOutsideInventory(eventData.position) &&
+        !IsBlockingUI(hitObject))
+    {
+        TryDropToWorld(eventData.position);
+    }
+
+    CancelDrag();
+}
 
     // ==============================
     // CHECK INVENTORY BOUNDS
     // ==============================
 
     private bool IsOutsideInventory(
-        Vector2 screenPosition)
+    Vector2 screenPosition)
+{
+    if (!CanInteractWithInventory() ||
+        inventoryPanel == null ||
+        canvas == null ||
+        !inventoryPanel.gameObject.activeInHierarchy)
+        return false;
+
+    Camera eventCamera =
+        canvas.renderMode == RenderMode.ScreenSpaceOverlay
+            ? null
+            : canvas.worldCamera;
+
+    bool insideInventory =
+        RectTransformUtility.RectangleContainsScreenPoint(
+            inventoryPanel,
+            screenPosition,
+            eventCamera
+        );
+
+    if (insideInventory)
+        return false;
+
+    if (hotbarUI != null &&
+        hotbarUI.PanelRect != null &&
+        hotbarUI.PanelRect.gameObject.activeInHierarchy)
     {
-        if (inventoryPanel == null ||
-            canvas == null ||
-            !inventoryPanel.gameObject.activeInHierarchy)
-            return false;
-
-        Camera eventCamera =
-            canvas.renderMode == RenderMode.ScreenSpaceOverlay
-                ? null
-                : canvas.worldCamera;
-
-        return !RectTransformUtility
-            .RectangleContainsScreenPoint(
-                inventoryPanel,
+        bool insideHotbar =
+            RectTransformUtility.RectangleContainsScreenPoint(
+                hotbarUI.PanelRect,
                 screenPosition,
                 eventCamera
             );
+
+        if (insideHotbar)
+            return false;
     }
+
+    return true;
+}
 
     // ==============================
     // CHECK OTHER UI
@@ -344,6 +377,8 @@ public class InventoryDragManager : MonoBehaviour
     private void TryDropToWorld(
         Vector2 screenPosition)
     {
+        if (!CanInteractWithInventory())
+    return;
         if (SourceSlot == null ||
             SourceSlot.IsEmpty ||
             PauseMenu.IsPaused)

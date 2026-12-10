@@ -67,12 +67,29 @@ public class InventorySlotUI : MonoBehaviour,
     private InventoryUI inventoryUI;
 
     // ==============================
+    // INTERACTION VALIDATION
+    // ==============================
+
+    private bool CanInteractWithSlot()
+    {
+        if (inventoryUI == null)
+        {
+            inventoryUI =
+                GetComponentInParent<InventoryUI>();
+        }
+
+        return inventoryUI != null &&
+               inventoryUI.CanInteract;
+    }
+
+    // ==============================
     // INITIALIZATION
     // ==============================
 
     private void Awake()
     {
-        inventoryUI = GetComponentInParent<InventoryUI>();
+        inventoryUI =
+            GetComponentInParent<InventoryUI>();
 
         referencesValid =
             icon != null &&
@@ -103,6 +120,14 @@ public class InventorySlotUI : MonoBehaviour,
 
     private void Update()
     {
+        if (!CanInteractWithSlot())
+        {
+            if (isPointerOver || tooltipShown)
+                ResetHover();
+
+            return;
+        }
+
         UpdateTooltip();
     }
 
@@ -253,6 +278,9 @@ public class InventorySlotUI : MonoBehaviour,
     public void OnPointerEnter(
         PointerEventData eventData)
     {
+        if (!CanInteractWithSlot())
+            return;
+
         if (hoveredSlot != null &&
             hoveredSlot != this)
         {
@@ -295,6 +323,9 @@ public class InventorySlotUI : MonoBehaviour,
 
     private bool CanShowTooltip()
     {
+        if (!CanInteractWithSlot())
+            return false;
+
         if (!referencesValid ||
             !isPointerOver ||
             hoveredSlot != this ||
@@ -371,6 +402,9 @@ public class InventorySlotUI : MonoBehaviour,
     public void OnBeginDrag(
         PointerEventData eventData)
     {
+        if (!CanInteractWithSlot())
+            return;
+
         if (!referencesValid || IsEmpty)
             return;
 
@@ -454,6 +488,9 @@ public class InventorySlotUI : MonoBehaviour,
     public void OnPointerClick(
         PointerEventData eventData)
     {
+        if (!CanInteractWithSlot())
+            return;
+
         if (!referencesValid)
             return;
 

@@ -1,8 +1,10 @@
 using UnityEngine;
 using Unity.Netcode;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(PlayerStats))]
 [RequireComponent(typeof(PlayerInventory))]
+[RequireComponent(typeof(PlayerNotification))]
 public class PlayerItemPickup : NetworkBehaviour
 {
     [Header("Pickup Settings")]
@@ -20,6 +22,7 @@ public class PlayerItemPickup : NetworkBehaviour
 
     private PlayerStats playerStats;
     private PlayerInventory playerInventory;
+    private PlayerNotification playerNotification;
 
     private float nextCheckTime;
 
@@ -30,7 +33,14 @@ public class PlayerItemPickup : NetworkBehaviour
 
         playerInventory =
             GetComponent<PlayerInventory>();
+
+        playerNotification =
+            GetComponent<PlayerNotification>();
     }
+
+    // ==============================
+    // UPDATE
+    // ==============================
 
     private void Update()
     {
@@ -62,6 +72,9 @@ public class PlayerItemPickup : NetworkBehaviour
                 pickupRange
             );
 
+        var checkedItems =
+            new HashSet<WorldItem>();
+
         foreach (Collider2D hit in colliders)
         {
             WorldItem worldItem =
@@ -69,6 +82,9 @@ public class PlayerItemPickup : NetworkBehaviour
 
             if (worldItem == null ||
                 !worldItem.IsSpawned)
+                continue;
+
+            if (!checkedItems.Add(worldItem))
                 continue;
 
             TryPickup(worldItem);
@@ -84,7 +100,8 @@ public class PlayerItemPickup : NetworkBehaviour
         if (!IsServer ||
             !IsSpawned ||
             worldItem == null ||
-            !worldItem.IsSpawned)
+            !worldItem.IsSpawned ||
+            database == null)
             return false;
 
         if (!playerStats.IsInitialized.Value ||
@@ -96,7 +113,9 @@ public class PlayerItemPickup : NetworkBehaviour
             worldItem.transform.position
         );
 
-        if (distance > pickupRange)
+        if (float.IsNaN(distance) ||
+            float.IsInfinity(distance) ||
+            distance > pickupRange)
             return false;
 
         // Check pickup protection.
@@ -110,29 +129,91 @@ public class PlayerItemPickup : NetworkBehaviour
             !stack.IsValid(database))
             return false;
 
-        if (!playerInventory.CanAddItem(stack))
+        // Check available space.
+
+        int availableSpace =
+            playerInventory.GetAvailableItemSpace(stack);
+
+        if (availableSpace <= 0)
+        {
+            NotifyInventoryFull();
+
             return false;
+        }
 
         // Reserve world item.
 
         if (!worldItem.TryBeginPickup(OwnerClientId))
             return false;
 
-        // Try adding item to inventory.
+        int originalAmount = stack.amount;
 
-        if (!playerInventory.TryAddItem(stack))
+        // Add as many items as possible.
+
+        int pickedAmount =
+            playerInventory.TryAddItemPartial(stack);
+
+        if (pickedAmount <= 0)
         {
             worldItem.CancelPickup();
 
             return false;
         }
 
-        // Remove world item after successful pickup.
+        // Update remaining world item amount.
 
-        worldItem.NetworkObject.Despawn(true);
+        if (!worldItem.CompletePickup(pickedAmount))
+        {
+            Debug.LogError(
+                "[Pickup] Failed to complete committed pickup!"
+            );
+
+            // Keep the reservation to prevent duplication.
+
+            return false;
+        }
+
+        // Partial pickup.
+
+        if (pickedAmount < originalAmount)
+        {
+            Debug.Log(
+                $"[Pickup] Player {OwnerClientId} " +
+                $"picked up {pickedAmount}/{originalAmount}. " +
+                $"Remaining: {originalAmount - pickedAmount}."
+            );
+
+            NotifyInventoryFull();
+        }
+        else
+        {
+            Debug.Log(
+                $"[Pickup] Player {OwnerClientId} " +
+                $"picked up {pickedAmount} item(s)."
+            );
+        }
 
         return true;
     }
+
+    // ==============================
+    // NOTIFICATIONS
+    // ==============================
+
+    private void NotifyInventoryFull()
+    {
+        if (!IsServer || !IsSpawned)
+            return;
+
+        if (playerNotification == null)
+            return;
+
+        playerNotification.NotifyInventoryFull();
+    }
+
+    // ==============================
+    // GIZMOS
+    // ==============================
 
     private void OnDrawGizmosSelected()
     {

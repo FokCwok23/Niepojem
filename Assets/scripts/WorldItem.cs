@@ -43,7 +43,23 @@ public class WorldItem : NetworkBehaviour
             stack.item.itemId) > 125)
             return false;
 
-        worldItemData = data;
+        // Create independent world item data.
+
+        ItemInstance clonedItem = new ItemInstance
+        {
+            instanceId = stack.item.instanceId,
+            itemId = stack.item.itemId,
+            rarity = stack.item.rarity,
+            upgradeLevel = stack.item.upgradeLevel
+        };
+
+        ItemStack clonedStack = new ItemStack(
+            clonedItem,
+            stack.amount
+        );
+
+        worldItemData =
+            new WorldItemData(clonedStack);
 
         return true;
     }
@@ -77,7 +93,10 @@ public class WorldItem : NetworkBehaviour
     {
         if (!IsServer ||
             !IsSpawned ||
-            pickupInProgress)
+            pickupInProgress ||
+            worldItemData == null ||
+            worldItemData.stack == null ||
+            worldItemData.stack.amount <= 0)
             return false;
 
         if (!hasPickupProtection)
@@ -108,6 +127,49 @@ public class WorldItem : NetworkBehaviour
             return;
 
         pickupInProgress = false;
+    }
+
+    // ==============================
+    // COMPLETE PICKUP
+    // ==============================
+
+    public bool CompletePickup(int pickedAmount)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            !pickupInProgress ||
+            worldItemData == null ||
+            worldItemData.stack == null)
+            return false;
+
+        ItemStack stack = worldItemData.stack;
+
+        if (pickedAmount <= 0 ||
+            pickedAmount > stack.amount)
+            return false;
+
+        // Remove picked items from the world stack.
+
+        stack.amount -= pickedAmount;
+
+        // Entire stack was picked up.
+
+        if (stack.amount == 0)
+        {
+            Amount.Value = 0;
+
+            NetworkObject.Despawn(true);
+
+            return true;
+        }
+
+        // Partial pickup - synchronize remaining amount.
+
+        Amount.Value = stack.amount;
+
+        pickupInProgress = false;
+
+        return true;
     }
 
     // ==============================
