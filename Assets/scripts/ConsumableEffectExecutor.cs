@@ -19,6 +19,8 @@ public static class ConsumableEffectExecutor
         if (!consumable.CanUse(isInDungeon))
             return false;
 
+        // Validate all effects before applying any.
+
         foreach (ConsumableEffect effect in consumable.effects)
         {
             switch (effect.effectType)
@@ -33,7 +35,7 @@ public static class ConsumableEffectExecutor
             }
         }
 
-        bool applied = false;
+        // Apply effects even if resources are full.
 
         foreach (ConsumableEffect effect in consumable.effects)
         {
@@ -41,39 +43,24 @@ public static class ConsumableEffectExecutor
             {
                 case ConsumableEffectType.RestoreHealth:
 
-                    if (playerStats.CurrentHealth.Value <
-                        playerStats.MaxHealth.Value)
-                    {
-                        playerStats.Heal(effect.amount);
-                        applied = true;
-                    }
+                    playerStats.Heal(effect.amount);
 
                     break;
 
                 case ConsumableEffectType.RestoreMana:
 
-                    if (playerStats.CurrentMana.Value <
-                        playerStats.MaxMana.Value)
-                    {
-                        playerStats.RestoreMana(effect.amount);
-                        applied = true;
-                    }
+                    playerStats.RestoreMana(effect.amount);
 
                     break;
 
                 case ConsumableEffectType.RestoreStamina:
 
-                    if (playerStats.CurrentStamina.Value <
-                        playerStats.MaxStamina.Value)
-                    {
-                        playerStats.RestoreStamina(effect.amount);
-                        applied = true;
-                    }
+                    playerStats.RestoreStamina(effect.amount);
 
                     break;
             }
         }
 
-        return applied;
+        return true;
     }
 }

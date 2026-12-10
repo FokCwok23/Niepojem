@@ -1865,6 +1865,7 @@ MonoBehaviour:
   spawner: {fileID: 1464588859}
   testItems:
   - {fileID: 11400000, guid: 1460bee988e84ed4bb7b4a1cb5960883, type: 2}
+  - {fileID: 11400000, guid: 337d7ff87bd67ef4280f409ed5764038, type: 2}
   spawnDistance: 3
   spawnKey: 259
 --- !u!1 &1511951584
@@ -2573,6 +2574,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3536075716712874807, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536075716712874807, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536075716712874807, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3986221926824303971, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
       propertyPath: m_Spacing.x
       value: 8
@@ -2584,6 +2597,14 @@ PrefabInstance:
     - target: {fileID: 3986221926824303971, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
       propertyPath: m_CellSize.y
       value: 64
+      objectReference: {fileID: 0}
+    - target: {fileID: 8696226568240549944, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8696226568240549944, guid: f1d7b31ba6107c74388ed3a93809925f, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

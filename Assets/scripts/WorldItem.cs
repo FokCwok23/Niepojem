@@ -16,12 +16,25 @@ public class WorldItem : NetworkBehaviour
 
     private WorldItemData worldItemData;
 
+    // Pickup protection - server only
+
+    private bool hasPickupProtection;
+    private ulong protectedClientId;
+    private float protectionEndTime;
+
+    private bool pickupInProgress;
+
+    // ==============================
+    // INITIALIZATION
+    // ==============================
+
     public bool Initialize(ItemStack stack)
     {
         if (IsSpawned)
             return false;
 
-        WorldItemData data = new WorldItemData(stack);
+        WorldItemData data =
+            new WorldItemData(stack);
 
         if (!data.IsValid(database))
             return false;
@@ -35,6 +48,72 @@ public class WorldItem : NetworkBehaviour
         return true;
     }
 
+    // ==============================
+    // PICKUP PROTECTION
+    // ==============================
+
+    public void SetPickupProtection(
+        ulong clientId,
+        float duration)
+    {
+        if (IsSpawned)
+            return;
+
+        NetworkManager manager =
+            NetworkManager.Singleton;
+
+        if (manager == null || !manager.IsServer)
+            return;
+
+        hasPickupProtection = duration > 0f;
+
+        protectedClientId = clientId;
+
+        protectionEndTime =
+            Time.unscaledTime + Mathf.Max(0f, duration);
+    }
+
+    public bool CanBePickedUpBy(ulong clientId)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            pickupInProgress)
+            return false;
+
+        if (!hasPickupProtection)
+            return true;
+
+        if (Time.unscaledTime >= protectionEndTime)
+        {
+            hasPickupProtection = false;
+            return true;
+        }
+
+        return clientId != protectedClientId;
+    }
+
+    public bool TryBeginPickup(ulong clientId)
+    {
+        if (!CanBePickedUpBy(clientId))
+            return false;
+
+        pickupInProgress = true;
+
+        return true;
+    }
+
+    public void CancelPickup()
+    {
+        if (!IsServer)
+            return;
+
+        pickupInProgress = false;
+    }
+
+    // ==============================
+    // NETWORK SPAWN
+    // ==============================
+
     public override void OnNetworkSpawn()
     {
         ItemId.OnValueChanged += OnItemChanged;
@@ -44,11 +123,15 @@ public class WorldItem : NetworkBehaviour
             ItemStack stack = worldItemData.stack;
 
             ItemId.Value = new FixedString128Bytes(
-                stack.item.itemId);
+                stack.item.itemId
+            );
 
             Amount.Value = stack.amount;
+
             Rarity.Value = (int)stack.item.rarity;
-            UpgradeLevel.Value = stack.item.upgradeLevel;
+
+            UpgradeLevel.Value =
+                stack.item.upgradeLevel;
         }
 
         RefreshVisual();
@@ -57,6 +140,10 @@ public class WorldItem : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         ItemId.OnValueChanged -= OnItemChanged;
+
+        pickupInProgress = false;
+        hasPickupProtection = false;
+
         base.OnNetworkDespawn();
     }
 
@@ -66,6 +153,10 @@ public class WorldItem : NetworkBehaviour
     {
         RefreshVisual();
     }
+
+    // ==============================
+    // VISUAL
+    // ==============================
 
     private void RefreshVisual()
     {
@@ -77,18 +168,25 @@ public class WorldItem : NetworkBehaviour
 
         if (spriteRenderer == null)
         {
-            Debug.LogError("[WorldItem] Missing SpriteRenderer!");
+            Debug.LogError(
+                "[WorldItem] Missing SpriteRenderer!"
+            );
+
             return;
         }
 
         if (database == null)
         {
-            Debug.LogError("[WorldItem] Missing ItemDatabase!");
+            Debug.LogError(
+                "[WorldItem] Missing ItemDatabase!"
+            );
+
             return;
         }
 
         ItemData data = database.GetItem(
-            ItemId.Value.ToString());
+            ItemId.Value.ToString()
+        );
 
         spriteRenderer.sprite =
             data != null && data.icon != null
@@ -96,13 +194,11 @@ public class WorldItem : NetworkBehaviour
                 : fallbackSprite;
 
         spriteRenderer.enabled = true;
-
-        Debug.Log(
-            $"[WorldItem] Client: {NetworkManager.LocalClientId} " +
-            $"ID: {ItemId.Value} " +
-            $"Sprite: {spriteRenderer.sprite != null}"
-        );
     }
+
+    // ==============================
+    // ITEM DATA
+    // ==============================
 
     public ItemStack GetStack()
     {

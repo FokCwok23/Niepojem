@@ -1,11 +1,16 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using TMPro;
 
 public class InventorySlotUI : MonoBehaviour,
     IPointerEnterHandler,
-    IPointerExitHandler
+    IPointerExitHandler,
+    IBeginDragHandler,
+    IDragHandler,
+    IEndDragHandler,
+    IPointerClickHandler
 {
     [Header("References")]
     [SerializeField] private Image icon;
@@ -33,6 +38,14 @@ public class InventorySlotUI : MonoBehaviour,
     [SerializeField] private Color legendaryColor =
         new Color32(244, 170, 53, 255);
 
+    [Header("Drag Settings")]
+    [SerializeField, Range(0f, 1f)]
+    private float draggingAlpha = 0.25f;
+
+    [Header("Tooltip Settings")]
+    [SerializeField, Min(0f)]
+    private float tooltipDelay = 0.25f;
+
     public int SlotIndex { get; private set; }
 
     public InventorySlotNetworkData SlotData
@@ -41,61 +54,157 @@ public class InventorySlotUI : MonoBehaviour,
         private set;
     }
 
+    public bool IsEmpty => SlotData.IsEmpty;
+
+    private bool referencesValid;
+
+    private bool isPointerOver;
+    private bool tooltipShown;
+    private float hoverTimer;
+
+    private static InventorySlotUI hoveredSlot;
+
+    private InventoryUI inventoryUI;
+
+    // ==============================
+    // INITIALIZATION
+    // ==============================
+
     private void Awake()
     {
+        inventoryUI = GetComponentInParent<InventoryUI>();
+
+        referencesValid =
+            icon != null &&
+            rarityBorder != null &&
+            highlight != null &&
+            amountText != null &&
+            upgradeText != null;
+
+        if (!referencesValid)
+        {
+            Debug.LogError(
+                $"[InventorySlotUI] Missing references: {name}",
+                this
+            );
+
+            return;
+        }
+
         Clear();
     }
 
     public void Initialize(int index)
     {
         SlotIndex = index;
+
         Clear();
     }
+
+    private void Update()
+    {
+        UpdateTooltip();
+    }
+
+    // ==============================
+    // REFRESH
+    // ==============================
 
     public void Refresh(
         InventorySlotNetworkData slot,
         ItemDatabase database)
     {
-        Clear();
+        if (!referencesValid)
+            return;
+
+        bool slotChanged = !SlotData.Equals(slot);
+
+        InventoryDragManager manager =
+            InventoryDragManager.Instance;
+
+        if (manager != null &&
+            manager.SourceSlot == this &&
+            slotChanged)
+        {
+            manager.CancelDrag();
+        }
+
+        ResetVisuals();
+
+        SlotData = default;
 
         if (slot.IsEmpty || database == null)
+        {
+            HideTooltip();
             return;
+        }
 
         ItemData data =
             database.GetItem(slot.ItemId.ToString());
 
         if (data == null)
+        {
+            HideTooltip();
             return;
+        }
 
         SlotData = slot;
 
-        // Item icon
-
         icon.sprite = data.icon;
         icon.enabled = data.icon != null;
-
-        // Stack amount
 
         amountText.text = slot.Amount > 1
             ? slot.Amount.ToString()
             : "";
 
-        // Upgrade level
-
         upgradeText.text = slot.UpgradeLevel > 0
             ? "+" + slot.UpgradeLevel
             : "";
 
-        // Rarity
-
         rarityBorder.color =
             GetRarityColor((ItemRarity)slot.Rarity);
+
+        highlight.enabled = isPointerOver;
+
+        if (manager != null &&
+            manager.SourceSlot == this)
+        {
+            SetDraggingVisual(true);
+        }
+
+        if (slotChanged &&
+            hoveredSlot == this &&
+            isPointerOver)
+        {
+            if (tooltipShown && CanShowTooltip())
+            {
+                ItemTooltipUI.Instance.Show(SlotData);
+
+                tooltipShown =
+                    ItemTooltipUI.Instance.IsVisible;
+            }
+            else
+            {
+                HideTooltip();
+                hoverTimer = 0f;
+            }
+        }
     }
 
     public void Clear()
     {
         SlotData = default;
 
+        HideTooltip();
+
+        if (!referencesValid)
+            return;
+
+        ResetVisuals();
+    }
+
+    private void ResetVisuals()
+    {
         icon.sprite = null;
         icon.enabled = false;
 
@@ -104,8 +213,14 @@ public class InventorySlotUI : MonoBehaviour,
 
         rarityBorder.color = emptyColor;
 
-        highlight.enabled = false;
+        highlight.enabled = isPointerOver;
+
+        SetDraggingVisual(false);
     }
+
+    // ==============================
+    // RARITY
+    // ==============================
 
     private Color GetRarityColor(ItemRarity rarity)
     {
@@ -131,19 +246,335 @@ public class InventorySlotUI : MonoBehaviour,
         }
     }
 
-    public void OnPointerEnter(PointerEventData eventData)
+    // ==============================
+    // POINTER EVENTS
+    // ==============================
+
+    public void OnPointerEnter(
+        PointerEventData eventData)
     {
-        highlight.enabled = true;
+        if (hoveredSlot != null &&
+            hoveredSlot != this)
+        {
+            hoveredSlot.ResetHover();
+        }
+
+        hoveredSlot = this;
+
+        isPointerOver = true;
+        hoverTimer = 0f;
+        tooltipShown = false;
+
+        if (highlight != null)
+            highlight.enabled = true;
     }
 
-    public void OnPointerExit(PointerEventData eventData)
+    public void OnPointerExit(
+        PointerEventData eventData)
     {
-        highlight.enabled = false;
+        ResetHover();
     }
+
+    private void ResetHover()
+    {
+        HideTooltip();
+
+        isPointerOver = false;
+        hoverTimer = 0f;
+
+        if (highlight != null)
+            highlight.enabled = false;
+
+        if (hoveredSlot == this)
+            hoveredSlot = null;
+    }
+
+    // ==============================
+    // TOOLTIP
+    // ==============================
+
+    private bool CanShowTooltip()
+    {
+        if (!referencesValid ||
+            !isPointerOver ||
+            hoveredSlot != this ||
+            IsEmpty ||
+            !isActiveAndEnabled)
+            return false;
+
+        if (PauseMenu.IsPaused)
+            return false;
+
+        if (Mouse.current == null)
+            return false;
+
+        if (InventoryDragManager.Instance != null &&
+            InventoryDragManager.Instance.IsDragging)
+            return false;
+
+        if (SplitStackUI.Instance != null &&
+            SplitStackUI.Instance.IsOpen)
+            return false;
+
+        if (ItemTooltipUI.Instance == null)
+            return false;
+
+        return true;
+    }
+
+    private void UpdateTooltip()
+    {
+        if (!CanShowTooltip())
+        {
+            HideTooltip();
+            return;
+        }
+
+        if (tooltipShown)
+        {
+            if (ItemTooltipUI.Instance.IsVisible)
+                return;
+
+            tooltipShown = false;
+            hoverTimer = 0f;
+        }
+
+        hoverTimer += Time.unscaledDeltaTime;
+
+        if (hoverTimer < tooltipDelay)
+            return;
+
+        ItemTooltipUI.Instance.Show(SlotData);
+
+        tooltipShown =
+            ItemTooltipUI.Instance.IsVisible;
+
+        hoverTimer = 0f;
+    }
+
+    private void HideTooltip()
+    {
+        if (hoveredSlot == this &&
+            ItemTooltipUI.Instance != null)
+        {
+            ItemTooltipUI.Instance.Hide();
+        }
+
+        tooltipShown = false;
+        hoverTimer = 0f;
+    }
+
+    // ==============================
+    // DRAG & DROP
+    // ==============================
+
+    public void OnBeginDrag(
+        PointerEventData eventData)
+    {
+        if (!referencesValid || IsEmpty)
+            return;
+
+        if (eventData.button !=
+            PointerEventData.InputButton.Left)
+            return;
+
+        if (icon.sprite == null || PauseMenu.IsPaused)
+            return;
+
+        if (GetComponent<EquipmentSlotUI>() != null)
+            return;
+
+        if (SplitStackUI.Instance != null &&
+            SplitStackUI.Instance.IsOpen)
+            return;
+
+        Keyboard keyboard = Keyboard.current;
+
+        bool shiftPressed = keyboard != null &&
+            (keyboard.leftShiftKey.isPressed ||
+             keyboard.rightShiftKey.isPressed);
+
+        if (shiftPressed && SlotData.Amount <= 1)
+            return;
+
+        InventoryDragManager manager =
+            InventoryDragManager.Instance;
+
+        if (manager == null)
+            return;
+
+        HideTooltip();
+
+        manager.BeginDrag(
+            this,
+            icon.sprite,
+            SlotData.Amount,
+            eventData.position,
+            shiftPressed
+        );
+
+        eventData.eligibleForClick = false;
+        eventData.clickCount = 0;
+    }
+
+    public void OnDrag(
+        PointerEventData eventData)
+    {
+        InventoryDragManager manager =
+            InventoryDragManager.Instance;
+
+        if (manager == null ||
+            manager.SourceSlot != this)
+            return;
+
+        manager.UpdateDragPosition(
+            eventData.position
+        );
+    }
+
+    public void OnEndDrag(
+        PointerEventData eventData)
+    {
+        InventoryDragManager manager =
+            InventoryDragManager.Instance;
+
+        if (manager == null ||
+            manager.SourceSlot != this)
+            return;
+
+        manager.EndDrag(eventData);
+
+        hoverTimer = 0f;
+    }
+
+    // ==============================
+    // CLICK HANDLING
+    // ==============================
+
+    public void OnPointerClick(
+        PointerEventData eventData)
+    {
+        if (!referencesValid)
+            return;
+
+        if (eventData.button !=
+            PointerEventData.InputButton.Left)
+            return;
+
+        if (eventData.dragging)
+            return;
+
+        if (IsEmpty || PauseMenu.IsPaused)
+            return;
+
+        if (GetComponent<EquipmentSlotUI>() != null)
+            return;
+
+        if (InventoryDragManager.Instance != null &&
+            InventoryDragManager.Instance.IsDragging)
+            return;
+
+        if (SplitStackUI.Instance != null &&
+            SplitStackUI.Instance.IsOpen)
+            return;
+
+        Keyboard keyboard = Keyboard.current;
+
+        bool shiftPressed = keyboard != null &&
+            (keyboard.leftShiftKey.isPressed ||
+             keyboard.rightShiftKey.isPressed);
+
+        // SHIFT + CLICK
+
+        if (shiftPressed)
+        {
+            eventData.clickCount = 0;
+
+            if (SlotData.Amount <= 1)
+                return;
+
+            if (SplitStackUI.Instance != null)
+            {
+                HideTooltip();
+
+                SplitStackUI.Instance.Open(this);
+            }
+
+            return;
+        }
+
+        // DOUBLE CLICK
+
+        if (eventData.clickCount != 2)
+            return;
+
+        eventData.clickCount = 0;
+
+        TryUseConsumable();
+    }
+
+    // ==============================
+    // CONSUMABLE USAGE
+    // ==============================
+
+    private void TryUseConsumable()
+    {
+        if (IsEmpty)
+            return;
+
+        if (inventoryUI == null)
+        {
+            inventoryUI =
+                GetComponentInParent<InventoryUI>();
+        }
+
+        if (inventoryUI == null)
+            return;
+
+        inventoryUI.TryUseConsumable(this);
+    }
+
+    // ==============================
+    // DRAG VISUAL
+    // ==============================
+
+    public void SetDraggingVisual(bool dragging)
+    {
+        if (!referencesValid)
+            return;
+
+        float alpha = dragging
+            ? draggingAlpha
+            : 1f;
+
+        Color iconColor = icon.color;
+        iconColor.a = alpha;
+        icon.color = iconColor;
+
+        Color amountColor = amountText.color;
+        amountColor.a = alpha;
+        amountText.color = amountColor;
+
+        Color upgradeColor = upgradeText.color;
+        upgradeColor.a = alpha;
+        upgradeText.color = upgradeColor;
+    }
+
+    // ==============================
+    // CLEANUP
+    // ==============================
 
     private void OnDisable()
     {
-        if (highlight != null)
-            highlight.enabled = false;
+        ResetHover();
+
+        InventoryDragManager manager =
+            InventoryDragManager.Instance;
+
+        if (manager != null &&
+            manager.SourceSlot == this)
+        {
+            manager.CancelDrag();
+        }
     }
 }

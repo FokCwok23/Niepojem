@@ -6,7 +6,17 @@ public class PlayerInventory : NetworkBehaviour
     [Header("Inventory Settings")]
     [SerializeField, Min(20)]
     private int startingCapacity = 20;
+[Header("Drop Settings")]
+[SerializeField, Min(1f)]
+private float maxDropHorizontalDistance = 25f;
 
+[SerializeField, Min(1f)]
+private float maxDropVerticalDistance = 15f;
+
+[SerializeField, Min(0f)]
+private float dropPickupProtection = 3f;
+
+private bool dropInProgress;
     [Header("References")]
     [SerializeField]
     private ItemDatabase database;
@@ -75,7 +85,105 @@ public class PlayerInventory : NetworkBehaviour
     // ==============================
     // AVAILABLE SPACE
     // ==============================
+[Rpc(SendTo.Server)]
+public void RequestMoveItemRpc(
+    int sourceIndex,
+    int targetIndex,
+    InventorySlotNetworkData expectedSource,
+    InventorySlotNetworkData expectedTarget,
+    RpcParams rpcParams = default)
+{
+    if (!IsServer || !IsSpawned)
+        return;
 
+    if (rpcParams.Receive.SenderClientId != OwnerClientId)
+        return;
+
+    if (inventory == null)
+        return;
+
+    PlayerStats stats = GetComponent<PlayerStats>();
+
+    if (stats == null ||
+        !stats.IsInitialized.Value ||
+        !stats.IsAlive)
+        return;
+
+    if (sourceIndex == targetIndex)
+        return;
+
+    if (!inventory.IsValidIndex(sourceIndex) ||
+        !inventory.IsValidIndex(targetIndex))
+        return;
+
+    InventorySlotNetworkData currentSource =
+        InventorySlotNetworkData.FromSlot(
+            inventory.GetSlot(sourceIndex)
+        );
+
+    InventorySlotNetworkData currentTarget =
+        InventorySlotNetworkData.FromSlot(
+            inventory.GetSlot(targetIndex)
+        );
+
+    if (!currentSource.Equals(expectedSource) ||
+        !currentTarget.Equals(expectedTarget))
+        return;
+
+    TryMoveItem(sourceIndex, targetIndex);
+}
+
+[Rpc(SendTo.Server)]
+public void RequestSplitStackRpc(
+    int sourceIndex,
+    int targetIndex,
+    int amount,
+    InventorySlotNetworkData expectedSource,
+    RpcParams rpcParams = default)
+{
+    if (!IsServer || !IsSpawned)
+        return;
+
+    if (rpcParams.Receive.SenderClientId != OwnerClientId)
+        return;
+
+    if (inventory == null)
+        return;
+
+    PlayerStats stats = GetComponent<PlayerStats>();
+
+    if (stats == null ||
+        !stats.IsInitialized.Value ||
+        !stats.IsAlive)
+        return;
+
+    if (sourceIndex == targetIndex)
+        return;
+
+    if (!inventory.IsValidIndex(sourceIndex) ||
+        !inventory.IsValidIndex(targetIndex))
+        return;
+
+    InventorySlot source = inventory.GetSlot(sourceIndex);
+    InventorySlot target = inventory.GetSlot(targetIndex);
+
+    if (source == null || source.IsEmpty)
+        return;
+
+    if (target == null || !target.IsEmpty)
+        return;
+
+    InventorySlotNetworkData currentSource =
+        InventorySlotNetworkData.FromSlot(source);
+
+    if (!currentSource.Equals(expectedSource))
+        return;
+
+    if (amount <= 0 || amount >= source.stack.amount)
+        return;
+
+    TrySplitStack(sourceIndex, targetIndex, amount);
+}
     public bool CanAddItem(ItemStack stack)
     {
         if (!IsServer || !IsSpawned || inventory == null)
@@ -85,6 +193,9 @@ public class PlayerInventory : NetworkBehaviour
             stack == null ||
             !stack.IsValid(database))
             return false;
+
+if (ContainsInstance(stack.item.instanceId))
+    return false;
 
         long availableSpace = 0;
 
@@ -457,5 +568,394 @@ public class PlayerInventory : NetworkBehaviour
         inventory = null;
 
         base.OnNetworkDespawn();
+    }
+    // ==============================
+// DROPPING ITEMS
+// ==============================
+
+[Rpc(SendTo.Server)]
+public void RequestDropItemRpc(
+    int slotIndex,
+    int amount,
+    Vector2 dropPosition,
+    InventorySlotNetworkData expectedSource,
+    RpcParams rpcParams = default)
+{
+    if (!IsServer || !IsSpawned)
+        return;
+
+    if (rpcParams.Receive.SenderClientId != OwnerClientId)
+        return;
+
+    if (inventory == null ||
+        !inventory.IsValidIndex(slotIndex))
+        return;
+
+    InventorySlot slot = inventory.GetSlot(slotIndex);
+
+    if (slot == null || slot.IsEmpty)
+        return;
+
+    InventorySlotNetworkData currentSource =
+        InventorySlotNetworkData.FromSlot(slot);
+
+    if (!currentSource.Equals(expectedSource))
+        return;
+
+    TryDropItem(slotIndex, amount, dropPosition);
+}
+
+public bool TryDropItem(
+    int slotIndex,
+    int amount,
+    Vector2 dropPosition)
+{
+    if (!IsServer ||
+        !IsSpawned ||
+        inventory == null ||
+        database == null ||
+        dropInProgress)
+        return false;
+
+    PlayerStats stats = GetComponent<PlayerStats>();
+
+    if (stats == null ||
+        !stats.IsInitialized.Value ||
+        !stats.IsAlive)
+        return false;
+
+    if (!inventory.IsValidIndex(slotIndex))
+        return false;
+
+    InventorySlot slot = inventory.GetSlot(slotIndex);
+
+    if (slot == null || slot.IsEmpty)
+        return false;
+
+    ItemStack originalStack = slot.stack;
+
+    if (!originalStack.IsValid(database))
+        return false;
+
+    if (amount <= 0 || amount > originalStack.amount)
+        return false;
+
+    if (!IsValidDropPosition(dropPosition))
+        return false;
+
+    WorldItemSpawner spawner =
+        FindWorldItemSpawner();
+
+    if (spawner == null)
+    {
+        Debug.LogWarning(
+            "[Inventory] WorldItemSpawner not found!"
+        );
+
+        return false;
+    }
+
+    bool droppingEntireStack =
+        amount == originalStack.amount;
+
+    ItemInstance droppedInstance = new ItemInstance
+    {
+        instanceId = droppingEntireStack
+            ? originalStack.item.instanceId
+            : System.Guid.NewGuid().ToString("D"),
+
+        itemId = originalStack.item.itemId,
+        rarity = originalStack.item.rarity,
+        upgradeLevel = originalStack.item.upgradeLevel
+    };
+
+    ItemStack droppedStack =
+        new ItemStack(droppedInstance, amount);
+
+    if (!droppedStack.IsValid(database))
+        return false;
+
+    int originalAmount = originalStack.amount;
+
+    dropInProgress = true;
+
+    try
+    {
+        // Remove items before spawning.
+
+        if (droppingEntireStack)
+        {
+            slot.Clear();
+        }
+        else
+        {
+            originalStack.amount -= amount;
+        }
+
+        WorldItem worldItem = spawner.SpawnDroppedItem(
+            droppedStack,
+            new Vector3(
+                dropPosition.x,
+                dropPosition.y,
+                0f
+            ),
+            OwnerClientId,
+            dropPickupProtection
+        );
+
+        // Restore inventory if spawning failed.
+
+        if (worldItem == null)
+        {
+            originalStack.amount = originalAmount;
+            slot.stack = originalStack;
+
+            SynchronizeInventory();
+
+            return false;
+        }
+
+        SynchronizeInventory();
+
+        Debug.Log(
+            $"[Inventory] Player {OwnerClientId} " +
+            $"dropped {amount}x {droppedInstance.itemId} " +
+            $"at {dropPosition}."
+        );
+
+        return true;
+    }
+    finally
+    {
+        dropInProgress = false;
+    }
+}
+
+private bool IsValidDropPosition(Vector2 position)
+{
+    if (float.IsNaN(position.x) ||
+        float.IsNaN(position.y) ||
+        float.IsInfinity(position.x) ||
+        float.IsInfinity(position.y))
+        return false;
+
+    Vector2 playerPosition = transform.position;
+
+    float horizontalDistance =
+        Mathf.Abs(position.x - playerPosition.x);
+
+    float verticalDistance =
+        Mathf.Abs(position.y - playerPosition.y);
+
+    if (horizontalDistance > maxDropHorizontalDistance)
+        return false;
+
+    if (verticalDistance > maxDropVerticalDistance)
+        return false;
+
+    return true;
+}
+
+private WorldItemSpawner FindWorldItemSpawner()
+{
+    WorldItemSpawner[] spawners =
+        FindObjectsByType<WorldItemSpawner>(
+            FindObjectsSortMode.None
+        );
+
+    UnityEngine.SceneManagement.Scene activeScene =
+        UnityEngine.SceneManagement.SceneManager
+            .GetActiveScene();
+
+    foreach (WorldItemSpawner spawner in spawners)
+    {
+        if (spawner.gameObject.scene == activeScene)
+            return spawner;
+    }
+
+    return null;
+}
+private bool ContainsInstance(string instanceId)
+{
+    if (inventory == null ||
+        string.IsNullOrEmpty(instanceId))
+        return false;
+
+    for (int i = 0; i < Capacity; i++)
+    {
+        InventorySlot slot = inventory.GetSlot(i);
+
+        if (slot == null || slot.IsEmpty)
+            continue;
+
+        if (string.Equals(
+            slot.stack.item.instanceId,
+            instanceId,
+            System.StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+    // ==============================
+    // CONSUMABLE USAGE
+    // ==============================
+
+    private bool consumableUseInProgress;
+
+    [Rpc(SendTo.Server)]
+    public void RequestUseConsumableRpc(
+        int slotIndex,
+        InventorySlotNetworkData expectedSource,
+        RpcParams rpcParams = default)
+    {
+        if (!IsServer || !IsSpawned)
+            return;
+
+        if (rpcParams.Receive.SenderClientId != OwnerClientId)
+            return;
+
+        if (inventory == null ||
+            !inventory.IsValidIndex(slotIndex))
+            return;
+
+        InventorySlot slot =
+            inventory.GetSlot(slotIndex);
+
+        if (slot == null || slot.IsEmpty)
+            return;
+
+        InventorySlotNetworkData currentSource =
+            InventorySlotNetworkData.FromSlot(slot);
+
+        if (!currentSource.Equals(expectedSource))
+            return;
+
+        TryUseConsumable(slotIndex);
+    }
+
+    // ==============================
+    // SERVER CONSUMABLE LOGIC
+    // ==============================
+
+    public bool TryUseConsumable(int slotIndex)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            inventory == null ||
+            database == null ||
+            consumableUseInProgress ||
+            dropInProgress)
+            return false;
+
+        PlayerStats stats =
+            GetComponent<PlayerStats>();
+
+        if (stats == null ||
+            !stats.IsInitialized.Value ||
+            !stats.IsAlive)
+            return false;
+
+        if (!inventory.IsValidIndex(slotIndex))
+            return false;
+
+        InventorySlot slot =
+            inventory.GetSlot(slotIndex);
+
+        if (slot == null || slot.IsEmpty)
+            return false;
+
+        ItemStack stack = slot.stack;
+
+        if (!stack.IsValid(database))
+            return false;
+
+        ItemData itemData =
+            stack.item.GetData(database);
+
+        if (itemData == null ||
+            itemData.itemType != ItemType.Consumable)
+            return false;
+
+        ConsumableData consumable =
+            itemData as ConsumableData;
+
+        if (consumable == null)
+            return false;
+
+        if (!TryGetConsumableLocation(
+            out bool isInDungeon))
+            return false;
+
+        if (!consumable.CanUse(isInDungeon))
+            return false;
+
+        consumableUseInProgress = true;
+
+        try
+        {
+            bool applied =
+                ConsumableEffectExecutor.TryApply(
+                    consumable,
+                    stats,
+                    isInDungeon
+                );
+
+            if (!applied)
+                return false;
+
+            // Consume exactly one item.
+
+            stack.amount--;
+
+            if (stack.amount <= 0)
+                slot.Clear();
+
+            SynchronizeInventory();
+
+            Debug.Log(
+                $"[Inventory] Player {OwnerClientId} " +
+                $"used {consumable.itemName}."
+            );
+
+            return true;
+        }
+        finally
+        {
+            consumableUseInProgress = false;
+        }
+    }
+
+    // ==============================
+    // CONSUMABLE LOCATION
+    // ==============================
+
+    private bool TryGetConsumableLocation(
+        out bool isInDungeon)
+    {
+        isInDungeon = false;
+
+        string sceneName =
+            UnityEngine.SceneManagement.SceneManager
+                .GetActiveScene().name;
+
+        switch (sceneName)
+        {
+            case "MapaHUB":
+
+                isInDungeon = false;
+                return true;
+
+            case "MapaTEST":
+
+                isInDungeon = true;
+                return true;
+
+            default:
+
+                return false;
+        }
     }
 }

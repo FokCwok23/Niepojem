@@ -31,6 +31,11 @@ public class InventoryUI : MonoBehaviour
     {
         FindLocalInventory();
 
+        if (IsOpen && !CanOpenInventory())
+        {
+            CloseInventory();
+        }
+
         if (Keyboard.current == null)
             return;
 
@@ -46,7 +51,8 @@ public class InventoryUI : MonoBehaviour
 
     private void FindLocalInventory()
     {
-        NetworkManager manager = NetworkManager.Singleton;
+        NetworkManager manager =
+            NetworkManager.Singleton;
 
         PlayerInventory currentInventory = null;
 
@@ -61,11 +67,20 @@ public class InventoryUI : MonoBehaviour
             {
                 currentInventory =
                     player.GetComponent<PlayerInventory>();
+
+                if (currentInventory != null &&
+                    (!currentInventory.IsSpawned ||
+                     !currentInventory.IsOwner))
+                {
+                    currentInventory = null;
+                }
             }
         }
 
         if (playerInventory == currentInventory)
             return;
+
+        CloseInventory();
 
         UnbindInventory();
 
@@ -74,15 +89,11 @@ public class InventoryUI : MonoBehaviour
         if (playerInventory == null)
         {
             ClearSlots();
-            CloseInventory();
             return;
         }
 
         playerInventory.NetworkSlots.OnListChanged +=
             OnInventoryChanged;
-
-        if (IsOpen)
-            RefreshInventory();
     }
 
     private void UnbindInventory()
@@ -95,6 +106,28 @@ public class InventoryUI : MonoBehaviour
         }
 
         playerInventory = null;
+    }
+
+    // ==============================
+    // INVENTORY VALIDATION
+    // ==============================
+
+    private bool CanOpenInventory()
+    {
+        if (playerInventory == null ||
+            !playerInventory.IsSpawned ||
+            !playerInventory.IsOwner)
+            return false;
+
+        PlayerStats stats =
+            playerInventory.GetComponent<PlayerStats>();
+
+        if (stats == null ||
+            !stats.IsInitialized.Value ||
+            !stats.IsAlive)
+            return false;
+
+        return true;
     }
 
     // ==============================
@@ -119,16 +152,11 @@ public class InventoryUI : MonoBehaviour
 
         FindLocalInventory();
 
-        if (playerInventory == null)
+        if (!CanOpenInventory())
             return;
 
-        PlayerStats stats =
-            playerInventory.GetComponent<PlayerStats>();
-
-        if (stats == null ||
-            !stats.IsInitialized.Value ||
-            !stats.IsAlive)
-            return;
+        if (ItemTooltipUI.Instance != null)
+            ItemTooltipUI.Instance.Hide();
 
         inventoryPanel.SetActive(true);
 
@@ -137,8 +165,89 @@ public class InventoryUI : MonoBehaviour
 
     public void CloseInventory()
     {
+        if (ItemTooltipUI.Instance != null)
+            ItemTooltipUI.Instance.Hide();
+
+        if (SplitStackUI.Instance != null)
+            SplitStackUI.Instance.Close();
+
+        if (InventoryDragManager.Instance != null)
+            InventoryDragManager.Instance.CancelDrag();
+
         if (inventoryPanel != null)
             inventoryPanel.SetActive(false);
+    }
+
+    // ==============================
+    // CONSUMABLE USAGE
+    // ==============================
+
+    public bool TryUseConsumable(
+        InventorySlotUI sourceSlot)
+    {
+        if (sourceSlot == null ||
+            sourceSlot.IsEmpty ||
+            database == null)
+            return false;
+
+        if (!IsOpen || PauseMenu.IsPaused)
+            return false;
+
+        if (InventoryDragManager.Instance != null &&
+            InventoryDragManager.Instance.IsDragging)
+            return false;
+
+        if (SplitStackUI.Instance != null &&
+            SplitStackUI.Instance.IsOpen)
+            return false;
+
+        FindLocalInventory();
+
+        if (!IsOpen || !CanOpenInventory())
+            return false;
+
+        int slotIndex = sourceSlot.SlotIndex;
+
+        if (slotIndex < 0 ||
+            slotIndex >= slots.Count ||
+            slotIndex >= playerInventory.GetSyncedCapacity())
+            return false;
+
+        // Only allow actual backpack slots.
+
+        if (slots[slotIndex] != sourceSlot)
+            return false;
+
+        if (sourceSlot.GetComponent<EquipmentSlotUI>() != null)
+            return false;
+
+        InventorySlotNetworkData expectedSource =
+            sourceSlot.SlotData;
+
+        InventorySlotNetworkData currentSource =
+            playerInventory.GetSyncedSlot(slotIndex);
+
+        if (currentSource.IsEmpty ||
+            !currentSource.Equals(expectedSource))
+            return false;
+
+        ItemData data = database.GetItem(
+            currentSource.ItemId.ToString()
+        );
+
+        if (data == null ||
+            data.itemType != ItemType.Consumable ||
+            !(data is ConsumableData))
+            return false;
+
+        // Request server-side usage.
+
+        playerInventory.RequestUseConsumableRpc(
+            slotIndex,
+            expectedSource
+        );
+
+        return true;
     }
 
     // ==============================
@@ -147,7 +256,8 @@ public class InventoryUI : MonoBehaviour
 
     private void GenerateSlots(int capacity)
     {
-        if (slotPrefab == null || backpackContent == null)
+        if (slotPrefab == null ||
+            backpackContent == null)
             return;
 
         while (slots.Count > capacity)
@@ -270,6 +380,7 @@ public class InventoryUI : MonoBehaviour
             if (slot != null)
             {
                 slot.gameObject.SetActive(false);
+
                 Destroy(slot.gameObject);
             }
         }
@@ -281,6 +392,11 @@ public class InventoryUI : MonoBehaviour
             capacityText.text = "0/0";
             capacityText.color = Color.white;
         }
+    }
+
+    private void OnDisable()
+    {
+        CloseInventory();
     }
 
     private void OnDestroy()

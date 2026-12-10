@@ -15,7 +15,7 @@ public class ItemStack
 
     public int GetMaxStack(ItemDatabase database)
     {
-        if (item == null)
+        if (item == null || database == null)
             return 0;
 
         ItemData data = item.GetData(database);
@@ -32,7 +32,7 @@ public class ItemStack
 
     public bool IsValid(ItemDatabase database)
     {
-        return item != null &&
+        return database != null && item != null &&
             item.IsValid(database) &&
             amount > 0 &&
             amount <= GetMaxStack(database);
@@ -46,7 +46,10 @@ public class ItemStack
             !other.IsValid(database))
             return false;
 
-        return GetMaxStack(database) > 1 &&
+        return !ReferenceEquals(this, other) &&
+            !ReferenceEquals(item, other.item) &&
+            !string.Equals(item.instanceId, other.item.instanceId, StringComparison.OrdinalIgnoreCase) &&
+            GetMaxStack(database) > 1 &&
             item.itemId == other.item.itemId &&
             item.rarity == other.item.rarity &&
             item.upgradeLevel == other.item.upgradeLevel;

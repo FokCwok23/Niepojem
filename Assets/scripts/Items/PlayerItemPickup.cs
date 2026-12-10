@@ -25,9 +25,11 @@ public class PlayerItemPickup : NetworkBehaviour
 
     private void Awake()
     {
-        playerStats = GetComponent<PlayerStats>();
+        playerStats =
+            GetComponent<PlayerStats>();
 
-        playerInventory = GetComponent<PlayerInventory>();
+        playerInventory =
+            GetComponent<PlayerInventory>();
     }
 
     private void Update()
@@ -42,10 +44,15 @@ public class PlayerItemPickup : NetworkBehaviour
         if (Time.time < nextCheckTime)
             return;
 
-        nextCheckTime = Time.time + checkInterval;
+        nextCheckTime =
+            Time.time + checkInterval;
 
         CheckNearbyItems();
     }
+
+    // ==============================
+    // FIND NEARBY ITEMS
+    // ==============================
 
     private void CheckNearbyItems()
     {
@@ -68,11 +75,20 @@ public class PlayerItemPickup : NetworkBehaviour
         }
     }
 
+    // ==============================
+    // PICKUP
+    // ==============================
+
     private bool TryPickup(WorldItem worldItem)
     {
         if (!IsServer ||
+            !IsSpawned ||
             worldItem == null ||
             !worldItem.IsSpawned)
+            return false;
+
+        if (!playerStats.IsInitialized.Value ||
+            !playerStats.IsAlive)
             return false;
 
         float distance = Vector2.Distance(
@@ -83,17 +99,35 @@ public class PlayerItemPickup : NetworkBehaviour
         if (distance > pickupRange)
             return false;
 
+        // Check pickup protection.
+
+        if (!worldItem.CanBePickedUpBy(OwnerClientId))
+            return false;
+
         ItemStack stack = worldItem.GetStack();
 
-        if (stack == null || !stack.IsValid(database))
+        if (stack == null ||
+            !stack.IsValid(database))
             return false;
 
-        // Próba dodania do ekwipunku
+        if (!playerInventory.CanAddItem(stack))
+            return false;
+
+        // Reserve world item.
+
+        if (!worldItem.TryBeginPickup(OwnerClientId))
+            return false;
+
+        // Try adding item to inventory.
 
         if (!playerInventory.TryAddItem(stack))
-            return false;
+        {
+            worldItem.CancelPickup();
 
-        // Usunięcie przedmiotu dopiero po dodaniu
+            return false;
+        }
+
+        // Remove world item after successful pickup.
 
         worldItem.NetworkObject.Despawn(true);
 
