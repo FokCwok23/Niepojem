@@ -1,45 +1,49 @@
+using System;
+using System.Text;
+using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 using Unity.Collections;
+using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(PlayerStats))]
+[RequireComponent(typeof(PlayerInventory))]
+[RequireComponent(typeof(InventorySaveProtection))]
+[RequireComponent(typeof(InventorySynchronization))]
+[RequireComponent(typeof(InventoryTransitionLock))]
 public class PlayerCharacter : NetworkBehaviour
 {
     [Header("Database")]
     [SerializeField] private CharacterDatabase database;
 
-    // Character identity
+    [Header("Autosave")]
+    [SerializeField, Min(1f)]
+    private float resourceAutosaveInterval = 30f;
 
-    public NetworkVariable<FixedString128Bytes> CharacterId =
-        new();
+    [Header("Transition Save")]
+    [SerializeField, Min(5f)]
+    private float transitionSaveTimeout = 30f;
 
-    public NetworkVariable<FixedString128Bytes> CharacterName =
-        new();
+    // CHARACTER IDENTITY
 
-    // Character customization
+    public NetworkVariable<FixedString128Bytes> CharacterId = new();
+    public NetworkVariable<FixedString128Bytes> CharacterName = new();
 
-    public NetworkVariable<FixedString64Bytes> RaceId =
-        new();
+    // CHARACTER CUSTOMIZATION
 
-    public NetworkVariable<FixedString64Bytes> OriginId =
-        new();
+    public NetworkVariable<FixedString64Bytes> RaceId = new();
+    public NetworkVariable<FixedString64Bytes> OriginId = new();
+    public NetworkVariable<FixedString64Bytes> FirstRuneId = new();
+    public NetworkVariable<FixedString64Bytes> SecondRuneId = new();
+    public NetworkVariable<FixedString128Bytes> ClassName = new();
 
-    public NetworkVariable<FixedString64Bytes> FirstRuneId =
-        new();
-
-    public NetworkVariable<FixedString64Bytes> SecondRuneId =
-        new();
-
-    public NetworkVariable<FixedString128Bytes> ClassName =
-        new();
-
-    // Character progression
+    // CHARACTER PROGRESSION
 
     public NetworkVariable<int> Level = new(1);
     public NetworkVariable<int> Experience = new(0);
     public NetworkVariable<int> Gold = new(0);
-    public NetworkVariable<int> AvailableStatPoints = new(0);
 
+    public NetworkVariable<int> AvailableStatPoints = new(0);
     public NetworkVariable<int> RequiredExperience = new(500);
 
     public NetworkVariable<int> AllocatedStrength = new(0);
@@ -47,312 +51,739 @@ public class PlayerCharacter : NetworkBehaviour
     public NetworkVariable<int> AllocatedIntelligence = new(0);
     public NetworkVariable<int> AllocatedVitality = new(0);
     public NetworkVariable<int> AllocatedLuck = new(0);
+
     public NetworkVariable<int> AllocationRevision = new(0);
-    public event System.Action<bool> AllocationResult;
 
-    private void SyncAllocation()
-    {
-        AllocatedStrength.Value = serverCharacter.allocatedStats.strength;
-        AllocatedDexterity.Value = serverCharacter.allocatedStats.dexterity;
-        AllocatedIntelligence.Value = serverCharacter.allocatedStats.intelligence;
-        AllocatedVitality.Value = serverCharacter.allocatedStats.vitality;
-        AllocatedLuck.Value = serverCharacter.allocatedStats.luck;
-    }
+    public event Action<bool> AllocationResult;
 
-    [Rpc(SendTo.Server)]
-    public void AllocateStatsRpc(int strength, int dexterity, int intelligence, int vitality, int luck, int revision, RpcParams rpcParams = default)
-    {
-        if (!IsServer || rpcParams.Receive.SenderClientId != OwnerClientId) return;
-        long total = (long)strength + dexterity + intelligence + vitality + luck;
-        string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-        if (!IsSpawned || !playerStats.IsInitialized.Value || !playerStats.IsAlive ||
-            serverCharacter == null || database == null || returnPending || DungeonPortal.EntryInProgress ||
-            (scene != "MapaHUB" && scene != "MapaTEST") || revision != AllocationRevision.Value ||
-            strength < 0 || dexterity < 0 || intelligence < 0 || vitality < 0 || luck < 0 ||
-            total <= 0 || total > serverCharacter.availableStatPoints)
-        {
-            AllocationResultRpc(false); return;
-        }
-        var old = serverCharacter.allocatedStats;
-        var next = old + new CharacterStats(strength, dexterity, intelligence, vitality, luck);
-        serverCharacter.allocatedStats = next;
-        serverCharacter.availableStatPoints -= (int)total;
-        var calculated = database.CalculateStats(serverCharacter);
-        if (calculated == null)
-        {
-            serverCharacter.allocatedStats = old;
-            serverCharacter.availableStatPoints += (int)total;
-            AllocationResultRpc(false); return;
-        }
-        playerStats.RefreshProgressionStats(calculated);
-        SyncAllocation();
-        AvailableStatPoints.Value = serverCharacter.availableStatPoints;
-        AllocationRevision.Value++;
-        AllocationResultRpc(true);
-    }
-
-    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-    private void AllocationResultRpc(bool accepted)
-    {
-        AllocationResult?.Invoke(accepted);
-    }
-
-    public bool AddExperience(int amount)
-    {
-        if (!IsServer || !IsSpawned || !playerStats.IsInitialized.Value ||
-            playerStats.IsPermanentlyDead || serverCharacter == null || amount <= 0)
-            return false;
-        int oldLevel = serverCharacter.level;
-        if (!ExperienceSystem.Add(serverCharacter, database, amount)) return false;
-        if (serverCharacter.level != oldLevel)
-            playerStats.RefreshProgressionStats(database.CalculateStats(serverCharacter));
-        Level.Value = serverCharacter.level;
-        Experience.Value = serverCharacter.experience;
-        AvailableStatPoints.Value = serverCharacter.availableStatPoints;
-        RequiredExperience.Value = ExperienceSystem.Required(Level.Value, database.maxLevel);
-        return true;
-    }
-
-    private void CaptureProgression(CharacterData character, int level, int xp, int points, int strength, int dexterity, int intelligence, int vitality, int luck)
-    {
-        character.allocatedStats = new CharacterStats(strength, dexterity, intelligence, vitality, luck);
-        character.level = level;
-        character.experience = xp;
-        character.availableStatPoints = points;
-    }
+    // REFERENCES
 
     private PlayerStats playerStats;
+    private PlayerInventory playerInventory;
+    private InventorySaveProtection inventorySaveProtection;
+    private InventorySynchronization inventorySynchronization;
+    private InventoryTransitionLock transitionLock;
+
     private CharacterData serverCharacter;
+
     private bool deathSaveHandled;
-    [SerializeField, Min(1f)] private float resourceAutosaveInterval = 30f;
+    private bool returnPending;
+
     private float nextResourceSave;
+    private float nextSaveAttempt;
 
-    private CharacterData GetLocalLivingCharacter()
-    {
-        if (!IsSpawned || !IsOwner || !playerStats.IsInitialized.Value ||
-            !playerStats.IsAlive || playerStats.CurrentHealth.Value <= 0) return null;
-        var character = GameSession.SelectedCharacter;
-        if (character == null || character.isPermanentlyDead ||
-            character.characterId != CharacterId.Value.ToString()) return null;
-        return character;
-    }
+    // CHARACTER TRANSFER
 
-    private void CaptureResources(CharacterData character, int health, int mana)
-    {
-        character.hasSavedResources = true;
-        character.savedHealth = Mathf.Clamp(health, 1, playerStats.MaxHealth.Value);
-        character.savedMana = Mathf.Clamp(mana, 0, playerStats.MaxMana.Value);
-    }
+    private const int CharacterChunkSize = 768;
+    private const int MaxCharacterTransferBytes = 524288;
+    private const float CharacterTransferTimeout = 30f;
 
-    public bool SaveHubResources()
-    {
-        var character = GetLocalLivingCharacter();
-        if (character == null || character.isInDungeon ||
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MapaHUB" ||
-            CharacterSaveSystem.IsDungeonLocked(character.characterId)) return false;
-        CaptureProgression(character, Level.Value, Experience.Value, AvailableStatPoints.Value, AllocatedStrength.Value, AllocatedDexterity.Value, AllocatedIntelligence.Value, AllocatedVitality.Value, AllocatedLuck.Value);
-        CaptureResources(character, playerStats.CurrentHealth.Value, playerStats.CurrentMana.Value);
-        return CharacterSaveSystem.SaveCharacter(character, database);
-    }
+    private byte[] characterTransferBuffer;
 
-    private void LateUpdate()
-    {
-        var character = GetLocalLivingCharacter();
-        if (character == null || character.isInDungeon ||
-            CharacterSaveSystem.IsDungeonLocked(character.characterId) ||
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MapaHUB") return;
-        bool changed = !character.hasSavedResources ||
-            character.savedHealth != playerStats.CurrentHealth.Value ||
-            character.savedMana != playerStats.CurrentMana.Value ||
-            character.level != Level.Value || character.experience != Experience.Value ||
-            character.availableStatPoints != AvailableStatPoints.Value ||
-            character.allocatedStats.strength != AllocatedStrength.Value ||
-            character.allocatedStats.dexterity != AllocatedDexterity.Value ||
-            character.allocatedStats.intelligence != AllocatedIntelligence.Value ||
-            character.allocatedStats.vitality != AllocatedVitality.Value ||
-            character.allocatedStats.luck != AllocatedLuck.Value;
-        if (changed || Time.unscaledTime >= nextResourceSave)
-        {
-            // Retry failed writes at the periodic interval; do not write every frame.
-            SaveHubResources();
-            nextResourceSave = Time.unscaledTime + resourceAutosaveInterval;
-        }
-    }
+    private int receivedCharacterBytes;
+    private int expectedCharacterChunk;
 
-    private void OnApplicationQuit()
-    {
-        SaveHubResources();
-    }
+    private float characterTransferDeadline;
 
+    private bool characterTransferInProgress;
+    private bool characterTransferCompleted;
 
-    private void OnLocalLifeChanged(PlayerLifeState previous, PlayerLifeState current)
-    {
-        if (!IsOwner || current != PlayerLifeState.Dead || deathSaveHandled) return;
-        var character = GameSession.SelectedCharacter;
-        if (character == null || character.characterId != CharacterId.Value.ToString()) return;
-        character.isPermanentlyDead = true;
-        deathSaveHandled = CharacterSaveSystem.DeleteCharacter(character.characterId);
-    }
+    // TRANSITION SAVE STATE
 
-    private void Update()
-    {
-        if (IsSpawned && IsOwner && playerStats.IsPermanentlyDead && !deathSaveHandled)
-            OnLocalLifeChanged(PlayerLifeState.Dead, PlayerLifeState.Dead);
-    }
+    private bool serverReturnSavePending;
+    private bool localReturnSavePending;
+
+    private ulong serverReturnRevision;
+    private int serverReturnCapacity;
+    private FixedString128Bytes serverReturnHash;
+
+    private ulong localReturnRevision;
+    private int localReturnCapacity;
+    private FixedString128Bytes localReturnHash;
+
+    private float serverReturnDeadline;
+    private float localReturnDeadline;
+    private float nextReturnSaveAttempt;
+
+    private int returnHealth;
+    private int returnMana;
+    private int returnLevel;
+    private int returnExperience;
+    private int returnGold;
+    private int returnPoints;
+
+    private int returnStrength;
+    private int returnDexterity;
+    private int returnIntelligence;
+    private int returnVitality;
+    private int returnLuck;
+
+    // ==============================
+    // UNITY LIFECYCLE
+    // ==============================
 
     private void Awake()
     {
         playerStats = GetComponent<PlayerStats>();
+        playerInventory = GetComponent<PlayerInventory>();
+
+        inventorySaveProtection =
+            GetComponent<InventorySaveProtection>();
+
+        inventorySynchronization =
+            GetComponent<InventorySynchronization>();
+
+        transitionLock =
+            GetComponent<InventoryTransitionLock>();
     }
 
     public override void OnNetworkSpawn()
     {
+        ResetCharacterTransfer();
+        ResetTransitionSave();
+
+        characterTransferCompleted = false;
+        deathSaveHandled = false;
+
+        nextResourceSave = 0f;
+        nextSaveAttempt = 0f;
+
+        if (IsServer && !IsOwner)
+        {
+            characterTransferDeadline =
+                Time.realtimeSinceStartup +
+                CharacterTransferTimeout;
+        }
+
         if (!IsOwner)
             return;
 
-        playerStats.LifeState.OnValueChanged += OnLocalLifeChanged;
+        playerStats.LifeState.OnValueChanged +=
+            OnLocalLifeChanged;
 
         CharacterData character =
             GameSession.SelectedCharacter;
 
-        if (character == null)
+        if (character == null || database == null)
         {
             Debug.LogError(
-                "[PlayerCharacter] No character selected!"
+                "[PlayerCharacter] Missing character or database!"
             );
 
+            NetworkManager.Singleton.Shutdown();
             return;
         }
 
-        if (database == null)
-        {
-            Debug.LogError(
-                "[PlayerCharacter] Missing database!"
-            );
-
-            return;
-        }
-
-        if (character.isInDungeon || character.isPermanentlyDead ||
-            !System.Guid.TryParse(character.characterId, out _) ||
-            CharacterSaveSystem.IsDungeonLocked(character.characterId) ||
+        if (character.isInDungeon ||
+            character.isPermanentlyDead ||
+            !Guid.TryParse(character.characterId, out _) ||
+            CharacterSaveSystem.IsDungeonLocked(
+                character.characterId) ||
             !database.ValidateCharacter(character))
         {
             Debug.LogError(
                 "[PlayerCharacter] Invalid character!"
             );
 
+            NetworkManager.Singleton.Shutdown();
             return;
         }
-
-        // Singleplayer and multiplayer host
 
         if (IsServer)
         {
-            InitializeCharacter(character);
+            if (!InitializeCharacter(character))
+            {
+                Debug.LogError(
+                    "[PlayerCharacter] Host initialization failed!"
+                );
+
+                NetworkManager.Singleton.Shutdown();
+                return;
+            }
+
+            characterTransferCompleted = true;
             return;
         }
 
-        // Multiplayer client
+        SendCharacterData(character);
+    }
 
-        string json = JsonUtility.ToJson(character);
+    private void Update()
+    {
+        if (!IsSpawned)
+            return;
 
-        if (System.Text.Encoding.UTF8.GetByteCount(json) > 3500)
+        if (IsServer &&
+            !characterTransferCompleted &&
+            !playerStats.IsInitialized.Value &&
+            characterTransferDeadline > 0f &&
+            Time.realtimeSinceStartup >=
+                characterTransferDeadline)
         {
-            Debug.LogError(
-                "[PlayerCharacter] Character data too large!"
+            RejectCharacterTransfer(
+                "Character transfer timed out."
             );
 
             return;
         }
 
-        SubmitCharacterRpc(
-            new FixedString4096Bytes(json)
+        if (IsOwner &&
+            playerStats.IsPermanentlyDead &&
+            !deathSaveHandled)
+        {
+            OnLocalLifeChanged(
+                PlayerLifeState.Dead,
+                PlayerLifeState.Dead
+            );
+        }
+
+        if (IsServer)
+            UpdateServerReturnSave();
+
+        if (IsOwner)
+            UpdateLocalReturnSave();
+    }
+
+    private void LateUpdate()
+    {
+        CharacterData character =
+            GetLocalLivingCharacter();
+
+        if (character == null ||
+            character.isInDungeon ||
+            CharacterSaveSystem.IsDungeonLocked(
+                character.characterId) ||
+            SceneManager.GetActiveScene().name !=
+                "MapaHUB")
+            return;
+
+        if (IsTransitionLocked())
+            return;
+
+        if (inventorySaveProtection == null ||
+            inventorySynchronization == null)
+            return;
+
+        if (Time.unscaledTime < nextSaveAttempt)
+            return;
+
+        if (!inventorySaveProtection.CanSaveInventory() ||
+            !inventorySynchronization.CanCaptureInventory())
+            return;
+
+        bool inventoryChanged =
+            inventorySaveProtection.HasInventoryChanged(
+                character.inventorySave
+            );
+
+        bool changed =
+            inventoryChanged ||
+            !character.hasSavedResources ||
+
+            character.savedHealth !=
+                playerStats.CurrentHealth.Value ||
+
+            character.savedMana !=
+                playerStats.CurrentMana.Value ||
+
+            character.level != Level.Value ||
+            character.experience != Experience.Value ||
+            character.gold != Gold.Value ||
+
+            character.availableStatPoints !=
+                AvailableStatPoints.Value ||
+
+            character.allocatedStats.strength !=
+                AllocatedStrength.Value ||
+
+            character.allocatedStats.dexterity !=
+                AllocatedDexterity.Value ||
+
+            character.allocatedStats.intelligence !=
+                AllocatedIntelligence.Value ||
+
+            character.allocatedStats.vitality !=
+                AllocatedVitality.Value ||
+
+            character.allocatedStats.luck !=
+                AllocatedLuck.Value;
+
+        if (!changed &&
+            Time.unscaledTime < nextResourceSave)
+            return;
+
+        if (SaveHubResources())
+        {
+            nextResourceSave =
+                Time.unscaledTime +
+                resourceAutosaveInterval;
+
+            nextSaveAttempt = 0f;
+        }
+        else
+        {
+            nextSaveAttempt =
+                Time.unscaledTime + 1f;
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (!IsTransitionLocked())
+            SaveHubResources();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (playerStats != null)
+        {
+            playerStats.LifeState.OnValueChanged -=
+                OnLocalLifeChanged;
+        }
+
+        CancelHubReturn();
+
+        ResetCharacterTransfer();
+        ResetTransitionSave();
+
+        characterTransferCompleted = false;
+
+        nextResourceSave = 0f;
+        nextSaveAttempt = 0f;
+
+        serverCharacter = null;
+
+        base.OnNetworkDespawn();
+    }
+
+    // ==============================
+    // TRANSITION LOCK
+    // ==============================
+
+    private bool IsTransitionLocked()
+    {
+        return transitionLock == null ||
+               transitionLock.IsLocked.Value ||
+               returnPending ||
+               serverReturnSavePending ||
+               localReturnSavePending ||
+               DungeonPortal.EntryInProgress ||
+               HubReturnPortal.ReturnInProgress;
+    }
+
+    // ==============================
+    // CHARACTER TRANSFER - CLIENT
+    // ==============================
+
+    private void SendCharacterData(
+        CharacterData character)
+    {
+        if (!IsSpawned ||
+            !IsOwner ||
+            IsServer ||
+            character == null)
+            return;
+
+        string json =
+            JsonUtility.ToJson(character);
+
+        byte[] data =
+            Encoding.UTF8.GetBytes(json);
+
+        if (data.Length <= 0 ||
+            data.Length > MaxCharacterTransferBytes)
+        {
+            Debug.LogError(
+                "[CharacterTransfer] Invalid data size!"
+            );
+
+            NetworkManager.Singleton.Shutdown();
+            return;
+        }
+
+        int chunkCount =
+            (data.Length + CharacterChunkSize - 1) /
+            CharacterChunkSize;
+
+        BeginCharacterTransferRpc(data.Length);
+
+        for (int i = 0; i < chunkCount; i++)
+        {
+            int offset =
+                i * CharacterChunkSize;
+
+            int length = Mathf.Min(
+                CharacterChunkSize,
+                data.Length - offset
+            );
+
+            byte[] chunk = new byte[length];
+
+            Buffer.BlockCopy(
+                data,
+                offset,
+                chunk,
+                0,
+                length
+            );
+
+            SubmitCharacterChunkRpc(
+                i,
+                new FixedString4096Bytes(
+                    Convert.ToBase64String(chunk)
+                )
+            );
+        }
+
+        Debug.Log(
+            $"[CharacterTransfer] Sent {data.Length} bytes " +
+            $"in {chunkCount} chunks."
         );
     }
 
-    [Rpc(SendTo.Server)]
-    private void SubmitCharacterRpc(
-        FixedString4096Bytes characterJson,
+    // ==============================
+    // CHARACTER TRANSFER - BEGIN
+    // ==============================
+
+    [Rpc(
+        SendTo.Server,
+        InvokePermission = RpcInvokePermission.Owner
+    )]
+    private void BeginCharacterTransferRpc(
+        int totalBytes,
         RpcParams rpcParams = default)
     {
-        if (!IsServer)
+        if (!IsServer ||
+            !IsSpawned ||
+            rpcParams.Receive.SenderClientId !=
+                OwnerClientId)
             return;
 
-        ulong senderId =
-            rpcParams.Receive.SenderClientId;
-
-        if (senderId != OwnerClientId)
+        if (characterTransferCompleted ||
+            playerStats.IsInitialized.Value)
             return;
 
-        if (playerStats.IsInitialized.Value)
+        if (characterTransferDeadline > 0f &&
+            Time.realtimeSinceStartup >=
+                characterTransferDeadline)
+        {
+            RejectCharacterTransfer(
+                "Character transfer timed out."
+            );
+
+            return;
+        }
+
+        if (characterTransferInProgress)
+        {
+            RejectCharacterTransfer(
+                "Transfer already in progress."
+            );
+
+            return;
+        }
+
+        if (totalBytes <= 0 ||
+            totalBytes > MaxCharacterTransferBytes)
+        {
+            RejectCharacterTransfer(
+                "Invalid transfer size."
+            );
+
+            return;
+        }
+
+        characterTransferBuffer =
+            new byte[totalBytes];
+
+        receivedCharacterBytes = 0;
+        expectedCharacterChunk = 0;
+
+        characterTransferDeadline =
+            Time.realtimeSinceStartup +
+            CharacterTransferTimeout;
+
+        characterTransferInProgress = true;
+    }
+
+    // ==============================
+    // CHARACTER TRANSFER - CHUNKS
+    // ==============================
+
+    [Rpc(
+        SendTo.Server,
+        InvokePermission = RpcInvokePermission.Owner
+    )]
+    private void SubmitCharacterChunkRpc(
+        int chunkIndex,
+        FixedString4096Bytes encodedChunk,
+        RpcParams rpcParams = default)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            rpcParams.Receive.SenderClientId !=
+                OwnerClientId)
+            return;
+
+        if (characterTransferCompleted ||
+            playerStats.IsInitialized.Value)
+            return;
+
+        if (!characterTransferInProgress ||
+            characterTransferBuffer == null)
+        {
+            RejectCharacterTransfer(
+                "No active character transfer."
+            );
+
+            return;
+        }
+
+        if (Time.realtimeSinceStartup >=
+            characterTransferDeadline)
+        {
+            RejectCharacterTransfer(
+                "Character transfer timed out."
+            );
+
+            return;
+        }
+
+        if (chunkIndex != expectedCharacterChunk)
+        {
+            RejectCharacterTransfer(
+                "Invalid chunk order."
+            );
+
+            return;
+        }
+
+        if (encodedChunk.Length <= 0 ||
+            encodedChunk.Length > 1024)
+        {
+            RejectCharacterTransfer(
+                "Invalid encoded chunk size."
+            );
+
+            return;
+        }
+
+        byte[] chunk;
+
+        try
+        {
+            chunk = Convert.FromBase64String(
+                encodedChunk.ToString()
+            );
+        }
+        catch (Exception)
+        {
+            RejectCharacterTransfer(
+                "Invalid chunk encoding."
+            );
+
+            return;
+        }
+
+        int remainingBytes =
+            characterTransferBuffer.Length -
+            receivedCharacterBytes;
+
+        int expectedLength = Mathf.Min(
+            CharacterChunkSize,
+            remainingBytes
+        );
+
+        if (chunk.Length <= 0 ||
+            chunk.Length != expectedLength)
+        {
+            RejectCharacterTransfer(
+                "Invalid chunk length."
+            );
+
+            return;
+        }
+
+        Buffer.BlockCopy(
+            chunk,
+            0,
+            characterTransferBuffer,
+            receivedCharacterBytes,
+            chunk.Length
+        );
+
+        receivedCharacterBytes += chunk.Length;
+        expectedCharacterChunk++;
+
+        if (receivedCharacterBytes ==
+            characterTransferBuffer.Length)
+        {
+            CompleteCharacterTransfer();
+        }
+    }
+
+    // ==============================
+    // CHARACTER TRANSFER - COMPLETE
+    // ==============================
+
+    private void CompleteCharacterTransfer()
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            !characterTransferInProgress ||
+            characterTransferCompleted ||
+            characterTransferBuffer == null ||
+            receivedCharacterBytes !=
+                characterTransferBuffer.Length)
             return;
 
         CharacterData character;
 
         try
         {
-            character = JsonUtility.FromJson<CharacterData>(
-                characterJson.ToString()
-            );
+            UTF8Encoding utf8 =
+                new UTF8Encoding(false, true);
+
+            character =
+                JsonUtility.FromJson<CharacterData>(
+                    utf8.GetString(
+                        characterTransferBuffer
+                    )
+                );
         }
-        catch (System.Exception exception)
+        catch (Exception exception)
         {
-            Debug.LogError(
-                "[PlayerCharacter] Invalid JSON: " +
+            RejectCharacterTransfer(
+                "Invalid character JSON: " +
                 exception.Message
             );
 
-            NetworkManager.Singleton.DisconnectClient(senderId);
             return;
         }
 
-        if (!InitializeCharacter(character))
+        ResetCharacterTransfer();
+
+        if (character == null)
         {
-            Debug.LogWarning(
-                "[PlayerCharacter] Rejected client: " +
-                senderId
+            RejectCharacterTransfer(
+                "Character data is empty."
             );
 
-            NetworkManager.Singleton.DisconnectClient(senderId);
+            return;
+        }
+
+        try
+        {
+            if (!InitializeCharacter(character))
+            {
+                RejectCharacterTransfer(
+                    "Character validation failed."
+                );
+
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            RejectCharacterTransfer(
+                "Character initialization failed: " +
+                exception.Message
+            );
+
+            return;
+        }
+
+        characterTransferCompleted = true;
+
+        Debug.Log(
+            $"[CharacterTransfer] Player {OwnerClientId} initialized."
+        );
+    }
+
+    private void ResetCharacterTransfer()
+    {
+        characterTransferBuffer = null;
+
+        receivedCharacterBytes = 0;
+        expectedCharacterChunk = 0;
+
+        characterTransferDeadline = 0f;
+        characterTransferInProgress = false;
+    }
+
+    private void RejectCharacterTransfer(
+        string reason)
+    {
+        if (!IsServer)
+            return;
+
+        ResetCharacterTransfer();
+
+        characterTransferCompleted = true;
+
+        Debug.LogWarning(
+            $"[CharacterTransfer] Rejected player " +
+            $"{OwnerClientId}: {reason}"
+        );
+
+        var manager = NetworkManager.Singleton;
+
+        if (manager == null)
+            return;
+
+        if (OwnerClientId ==
+            Unity.Netcode.NetworkManager.ServerClientId)
+        {
+            manager.Shutdown();
+        }
+        else
+        {
+            manager.DisconnectClient(
+                OwnerClientId
+            );
         }
     }
 
-    private bool InitializeCharacter(CharacterData character)
+    // ==============================
+    // CHARACTER INITIALIZATION
+    // ==============================
+
+    private bool InitializeCharacter(
+        CharacterData character)
     {
-        if (!IsServer)
+        if (!IsServer ||
+            !IsSpawned ||
+            playerStats == null ||
+            playerStats.IsInitialized.Value)
             return false;
 
-        if (playerStats.IsInitialized.Value)
+        if (database == null ||
+            character == null)
             return false;
 
-        if (database == null || character == null)
-            return false;
-
-        if (character.isInDungeon || character.isPermanentlyDead ||
+        if (character.isInDungeon ||
+            character.isPermanentlyDead ||
             DungeonPortal.EntryInProgress ||
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MapaTEST")
+            HubReturnPortal.ReturnInProgress ||
+            SceneManager.GetActiveScene().name ==
+                "MapaTEST")
             return false;
 
         if (!database.ValidateCharacter(character))
-        {
-            Debug.LogError(
-                "[PlayerCharacter] Character validation failed!"
-            );
-
-            return false;
-        }
-
-        if (!System.Guid.TryParse(character.characterId, out _))
             return false;
 
-        if (character.characterName.Length < 3 ||
+        if (!Guid.TryParse(
+            character.characterId, out _))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(
+                character.characterName) ||
+            character.characterName.Length < 3 ||
             character.characterName.Length > 20)
-        {
             return false;
-        }
 
-        string className = database.GetClassName(character);
+        string className =
+            database.GetClassName(character);
 
         if (!FitsFixedString(character.characterId, 125) ||
             !FitsFixedString(character.characterName, 125) ||
@@ -375,12 +806,34 @@ public class PlayerCharacter : NetworkBehaviour
         if (stats == null)
             return false;
 
-        // Store character data on server
+        if (playerInventory == null ||
+            inventorySaveProtection == null ||
+            inventorySynchronization == null ||
+            transitionLock == null)
+        {
+            Debug.LogError(
+                "[PlayerCharacter] Missing inventory components!"
+            );
 
-        serverCharacter = JsonUtility.FromJson<CharacterData>(JsonUtility.ToJson(character));
+            return false;
+        }
+
+        if (!playerInventory.LoadServerInventory(
+            character.inventorySave))
+        {
+            Debug.LogError(
+                "[PlayerCharacter] Inventory loading failed!"
+            );
+
+            return false;
+        }
+
+        serverCharacter =
+            JsonUtility.FromJson<CharacterData>(
+                JsonUtility.ToJson(character)
+            );
+
         SyncAllocation();
-
-        // Synchronize identity
 
         CharacterId.Value = character.characterId;
         CharacterName.Value = character.characterName;
@@ -393,105 +846,1108 @@ public class PlayerCharacter : NetworkBehaviour
 
         ClassName.Value = className;
 
-        // Synchronize progression
-
         Level.Value = character.level;
         Experience.Value = character.experience;
-        RequiredExperience.Value = ExperienceSystem.Required(character.level, database.maxLevel);
         Gold.Value = character.gold;
+
+        RequiredExperience.Value =
+            ExperienceSystem.Required(
+                character.level,
+                database.maxLevel
+            );
 
         AvailableStatPoints.Value =
             character.availableStatPoints;
 
-        // Initialize statistics
-
-        playerStats.InitializeStats(stats, character);
+        playerStats.InitializeStats(
+            stats,
+            character
+        );
 
         Debug.Log(
-            "[PlayerCharacter] Loaded: " +
-            CharacterName.Value +
-            " | Owner: " + OwnerClientId +
-            " | Level: " + Level.Value +
-            " | Class: " + ClassName.Value
+            $"[PlayerCharacter] Loaded: {CharacterName.Value} " +
+            $"| Owner: {OwnerClientId} " +
+            $"| Level: {Level.Value} " +
+            $"| Class: {ClassName.Value}"
         );
 
         return true;
     }
 
-    public bool LockLocalCharacterForDungeon()
+    // ==============================
+    // STAT ALLOCATION
+    // ==============================
+
+    private void SyncAllocation()
     {
-        if (!IsSpawned || !IsOwner || !playerStats.IsInitialized.Value ||
-            !playerStats.IsAlive)
-            return false;
+        AllocatedStrength.Value =
+            serverCharacter.allocatedStats.strength;
 
-        CharacterData character = GameSession.SelectedCharacter;
-        if (character == null || character.characterId != CharacterId.Value.ToString())
-            return false;
+        AllocatedDexterity.Value =
+            serverCharacter.allocatedStats.dexterity;
 
-        CaptureProgression(character, Level.Value, Experience.Value, AvailableStatPoints.Value, AllocatedStrength.Value, AllocatedDexterity.Value, AllocatedIntelligence.Value, AllocatedVitality.Value, AllocatedLuck.Value);
-        CaptureResources(character, playerStats.CurrentHealth.Value, playerStats.CurrentMana.Value);
-        return CharacterSaveSystem.MarkDungeonEntry(character, database);
+        AllocatedIntelligence.Value =
+            serverCharacter.allocatedStats.intelligence;
+
+        AllocatedVitality.Value =
+            serverCharacter.allocatedStats.vitality;
+
+        AllocatedLuck.Value =
+            serverCharacter.allocatedStats.luck;
     }
 
-    private bool returnPending;
+    [Rpc(SendTo.Server)]
+    public void AllocateStatsRpc(
+        int strength,
+        int dexterity,
+        int intelligence,
+        int vitality,
+        int luck,
+        int revision,
+        RpcParams rpcParams = default)
+    {
+        if (!IsServer ||
+            rpcParams.Receive.SenderClientId !=
+                OwnerClientId)
+            return;
+
+        long total =
+            (long)strength +
+            dexterity +
+            intelligence +
+            vitality +
+            luck;
+
+        string scene =
+            SceneManager.GetActiveScene().name;
+
+        if (!IsSpawned ||
+            !playerStats.IsInitialized.Value ||
+            !playerStats.IsAlive ||
+            serverCharacter == null ||
+            database == null ||
+            IsTransitionLocked() ||
+            (scene != "MapaHUB" &&
+             scene != "MapaTEST") ||
+            revision != AllocationRevision.Value ||
+            strength < 0 ||
+            dexterity < 0 ||
+            intelligence < 0 ||
+            vitality < 0 ||
+            luck < 0 ||
+            total <= 0 ||
+            total > serverCharacter.availableStatPoints)
+        {
+            AllocationResultRpc(false);
+            return;
+        }
+
+        CharacterStats old =
+            serverCharacter.allocatedStats;
+
+        CharacterStats next =
+            old + new CharacterStats(
+                strength,
+                dexterity,
+                intelligence,
+                vitality,
+                luck
+            );
+
+        serverCharacter.allocatedStats = next;
+
+        serverCharacter.availableStatPoints -=
+            (int)total;
+
+        CharacterStats calculated =
+            database.CalculateStats(serverCharacter);
+
+        if (calculated == null)
+        {
+            serverCharacter.allocatedStats = old;
+
+            serverCharacter.availableStatPoints +=
+                (int)total;
+
+            AllocationResultRpc(false);
+            return;
+        }
+
+        playerStats.RefreshProgressionStats(
+            calculated
+        );
+
+        SyncAllocation();
+
+        AvailableStatPoints.Value =
+            serverCharacter.availableStatPoints;
+
+        AllocationRevision.Value++;
+
+        AllocationResultRpc(true);
+    }
+
+    [Rpc(
+        SendTo.Owner,
+        InvokePermission = RpcInvokePermission.Server
+    )]
+    private void AllocationResultRpc(
+        bool accepted)
+    {
+        AllocationResult?.Invoke(accepted);
+    }
+
+    // ==============================
+    // EXPERIENCE & LEVELING
+    // ==============================
+
+    public bool AddExperience(int amount)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            !playerStats.IsInitialized.Value ||
+            playerStats.IsPermanentlyDead ||
+            serverCharacter == null ||
+            IsTransitionLocked() ||
+            amount <= 0)
+            return false;
+
+        int oldLevel =
+            serverCharacter.level;
+
+        if (!ExperienceSystem.Add(
+            serverCharacter,
+            database,
+            amount))
+            return false;
+
+        if (serverCharacter.level != oldLevel)
+        {
+            playerStats.RefreshProgressionStats(
+                database.CalculateStats(
+                    serverCharacter
+                )
+            );
+        }
+
+        Level.Value =
+            serverCharacter.level;
+
+        Experience.Value =
+            serverCharacter.experience;
+
+        AvailableStatPoints.Value =
+            serverCharacter.availableStatPoints;
+
+        RequiredExperience.Value =
+            ExperienceSystem.Required(
+                Level.Value,
+                database.maxLevel
+            );
+
+        return true;
+    }
+
+    // ==============================
+    // LOCAL CHARACTER ACCESS
+    // ==============================
+
+    private CharacterData GetLocalLivingCharacter()
+    {
+        if (!IsSpawned ||
+            !IsOwner ||
+            !playerStats.IsInitialized.Value ||
+            !playerStats.IsAlive ||
+            playerStats.CurrentHealth.Value <= 0)
+            return null;
+
+        CharacterData character =
+            GameSession.SelectedCharacter;
+
+        if (character == null ||
+            character.isPermanentlyDead ||
+            character.characterId !=
+                CharacterId.Value.ToString())
+            return null;
+
+        return character;
+    }
+
+    private CharacterData CloneCharacter(
+        CharacterData character)
+    {
+        if (character == null)
+            return null;
+
+        return JsonUtility.FromJson<CharacterData>(
+            JsonUtility.ToJson(character)
+        );
+    }
+
+    // ==============================
+    // PROGRESSION CAPTURE
+    // ==============================
+
+    private void CaptureProgression(
+        CharacterData character,
+        int level,
+        int xp,
+        int points,
+        int strength,
+        int dexterity,
+        int intelligence,
+        int vitality,
+        int luck)
+    {
+        character.allocatedStats =
+            new CharacterStats(
+                strength,
+                dexterity,
+                intelligence,
+                vitality,
+                luck
+            );
+
+        character.level = level;
+        character.experience = xp;
+        character.availableStatPoints = points;
+    }
+
+    private void CaptureResources(
+        CharacterData character,
+        int health,
+        int mana)
+    {
+        character.hasSavedResources = true;
+
+        character.savedHealth = Mathf.Clamp(
+            health,
+            1,
+            playerStats.MaxHealth.Value
+        );
+
+        character.savedMana = Mathf.Clamp(
+            mana,
+            0,
+            playerStats.MaxMana.Value
+        );
+    }
+
+    private void CaptureCurrentProgression(
+        CharacterData character)
+    {
+        CaptureProgression(
+            character,
+            Level.Value,
+            Experience.Value,
+            AvailableStatPoints.Value,
+            AllocatedStrength.Value,
+            AllocatedDexterity.Value,
+            AllocatedIntelligence.Value,
+            AllocatedVitality.Value,
+            AllocatedLuck.Value
+        );
+
+        CaptureResources(
+            character,
+            playerStats.CurrentHealth.Value,
+            playerStats.CurrentMana.Value
+        );
+
+        character.gold = Gold.Value;
+    }
+
+    // ==============================
+    // INVENTORY SAVE CAPTURE
+    // ==============================
+
+    private bool CaptureInventory(
+        CharacterData character)
+    {
+        if (!IsSpawned ||
+            !IsOwner ||
+            character == null ||
+            character.isPermanentlyDead ||
+            inventorySaveProtection == null ||
+            inventorySynchronization == null)
+            return false;
+
+        if (character.characterId !=
+            CharacterId.Value.ToString())
+            return false;
+
+        if (!inventorySynchronization.CanCaptureInventory())
+            return false;
+
+        if (!inventorySaveProtection.TryCaptureInventory(
+            out InventorySaveData inventorySave))
+            return false;
+
+        character.inventorySave = inventorySave;
+
+        return true;
+    }
+
+    private bool CaptureTransitionInventory(
+        CharacterData character,
+        ulong revision,
+        int capacity,
+        FixedString128Bytes hash)
+    {
+        if (!IsSpawned ||
+            !IsOwner ||
+            character == null ||
+            character.isPermanentlyDead ||
+            inventorySynchronization == null)
+            return false;
+
+        if (character.characterId !=
+            CharacterId.Value.ToString())
+            return false;
+
+        if (!inventorySynchronization
+            .TryCaptureTransitionInventory(
+                revision,
+                capacity,
+                hash,
+                out InventorySaveData inventorySave))
+            return false;
+
+        character.inventorySave =
+            inventorySave;
+
+        return true;
+    }
+
+    // ==============================
+    // NORMAL HUB SAVE
+    // ==============================
+
+    public bool SaveHubResources()
+    {
+        CharacterData character =
+            GetLocalLivingCharacter();
+
+        if (character == null ||
+            character.isInDungeon ||
+            IsTransitionLocked() ||
+            SceneManager.GetActiveScene().name !=
+                "MapaHUB" ||
+            CharacterSaveSystem.IsDungeonLocked(
+                character.characterId))
+            return false;
+
+        CharacterData pendingSave =
+            CloneCharacter(character);
+
+        if (pendingSave == null)
+            return false;
+
+        if (!CaptureInventory(pendingSave))
+            return false;
+
+        CaptureCurrentProgression(pendingSave);
+
+        if (!CharacterSaveSystem.SaveCharacter(
+            pendingSave,
+            database))
+        {
+            Debug.LogWarning(
+                "[PlayerCharacter] HUB save failed."
+            );
+
+            return false;
+        }
+
+        ApplySuccessfulSave(
+            character,
+            pendingSave
+        );
+
+        return true;
+    }
+
+    // ==============================
+    // EXACT TRANSITION HUB SAVE
+    // ==============================
+
+    public bool SaveHubResources(
+        ulong revision,
+        int capacity,
+        FixedString128Bytes hash)
+    {
+        CharacterData character =
+            GetLocalLivingCharacter();
+
+        if (character == null ||
+            character.isInDungeon ||
+            transitionLock == null ||
+            !transitionLock.IsLocked.Value ||
+            SceneManager.GetActiveScene().name !=
+                "MapaHUB" ||
+            CharacterSaveSystem.IsDungeonLocked(
+                character.characterId))
+            return false;
+
+        CharacterData pendingSave =
+            CloneCharacter(character);
+
+        if (pendingSave == null)
+            return false;
+
+        if (!CaptureTransitionInventory(
+            pendingSave,
+            revision,
+            capacity,
+            hash))
+            return false;
+
+        CaptureCurrentProgression(pendingSave);
+
+        if (!CharacterSaveSystem.SaveCharacter(
+            pendingSave,
+            database))
+            return false;
+
+        ApplySuccessfulSave(
+            character,
+            pendingSave
+        );
+
+        return true;
+    }
+
+    // ==============================
+    // APPLY SUCCESSFUL SAVE
+    // ==============================
+
+    private void ApplySuccessfulSave(
+        CharacterData character,
+        CharacterData savedCharacter)
+    {
+        if (character == null ||
+            savedCharacter == null)
+            return;
+
+        character.inventorySave =
+            savedCharacter.inventorySave;
+
+        character.allocatedStats =
+            savedCharacter.allocatedStats;
+
+        character.level =
+            savedCharacter.level;
+
+        character.experience =
+            savedCharacter.experience;
+
+        character.availableStatPoints =
+            savedCharacter.availableStatPoints;
+
+        character.hasSavedResources =
+            savedCharacter.hasSavedResources;
+
+        character.savedHealth =
+            savedCharacter.savedHealth;
+
+        character.savedMana =
+            savedCharacter.savedMana;
+
+        character.gold =
+            savedCharacter.gold;
+
+        character.saveVersion =
+            savedCharacter.saveVersion;
+
+        character.lastPlayedDate =
+            savedCharacter.lastPlayedDate;
+
+        character.isInDungeon =
+            savedCharacter.isInDungeon;
+    }
+
+    // ==============================
+    // DUNGEON ENTRY
+    // ==============================
+
+    public bool LockLocalCharacterForDungeon()
+    {
+        if (!IsSpawned ||
+            !IsOwner ||
+            inventorySynchronization == null)
+            return false;
+
+        // Compatibility with the existing portal.
+        // The next portal update must provide the
+        // exact server revision explicitly.
+
+        return LockLocalCharacterForDungeon(
+            inventorySynchronization.InventoryRevision.Value,
+            inventorySynchronization.ExpectedCapacity.Value,
+            inventorySynchronization.ExpectedHash.Value
+        );
+    }
+
+    public bool LockLocalCharacterForDungeon(
+        ulong revision,
+        int capacity,
+        FixedString128Bytes hash)
+    {
+        CharacterData character =
+            GetLocalLivingCharacter();
+
+        if (character == null ||
+            character.isInDungeon ||
+            transitionLock == null ||
+            !transitionLock.IsLocked.Value ||
+            SceneManager.GetActiveScene().name !=
+                "MapaHUB" ||
+            CharacterSaveSystem.IsDungeonLocked(
+                character.characterId))
+            return false;
+
+        CharacterData pendingSave =
+            CloneCharacter(character);
+
+        if (pendingSave == null)
+            return false;
+
+        if (!CaptureTransitionInventory(
+            pendingSave,
+            revision,
+            capacity,
+            hash))
+            return false;
+
+        CaptureCurrentProgression(pendingSave);
+
+        if (!CharacterSaveSystem.MarkDungeonEntry(
+            pendingSave,
+            database))
+        {
+            // The marker may already exist even if
+            // writing the character failed.
+
+            if (CharacterSaveSystem.IsDungeonLocked(
+                character.characterId))
+            {
+                character.isInDungeon = true;
+            }
+
+            Debug.LogError(
+                "[Dungeon] Entry save failed."
+            );
+
+            return false;
+        }
+
+        ApplySuccessfulSave(
+            character,
+            pendingSave
+        );
+
+        Debug.Log(
+            $"[Dungeon] Entry saved at revision {revision}."
+        );
+
+        return true;
+    }
+
+    // ==============================
+    // PREPARE SAFE HUB RETURN
+    // ==============================
 
     public void PrepareHubReturn()
     {
-        if (!IsServer || !IsSpawned || returnPending) return;
+        if (inventorySynchronization != null &&
+            inventorySynchronization.TryGetTransitionSnapshot(
+                out ulong revision, out int capacity,
+                out FixedString128Bytes hash))
+            PrepareHubReturn(revision, capacity, hash);
+    }
+
+    public bool PrepareHubReturn(ulong revision, int capacity,
+        FixedString128Bytes hash)
+    {
+        if (!IsServer || !IsSpawned || returnPending ||
+            serverReturnSavePending || transitionLock == null ||
+            !transitionLock.IsLocked.Value || !playerStats.IsAlive ||
+            inventorySynchronization == null ||
+            !inventorySynchronization.MatchesServerSnapshot(revision, capacity, hash))
+            return false;
+
+        var manager = NetworkManager.Singleton;
+        if (manager == null || manager.SceneManager == null ||
+            manager.ShutdownInProgress)
+            return false;
+
+        serverReturnRevision = revision;
+        serverReturnCapacity = capacity;
+        serverReturnHash = hash;
         returnPending = true;
-        NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += OnHubLoadCompleted;
+        manager.SceneManager.OnLoadEventCompleted += OnHubLoadCompleted;
+        return true;
     }
 
     public void CancelHubReturn()
     {
-        if (!returnPending) return;
+        if (!returnPending)
+            return;
+
         returnPending = false;
+
         var manager = NetworkManager.Singleton;
-        if (manager != null && manager.SceneManager != null)
-            manager.SceneManager.OnLoadEventCompleted -= OnHubLoadCompleted;
+
+        if (manager != null &&
+            manager.SceneManager != null)
+        {
+            manager.SceneManager.OnLoadEventCompleted -=
+                OnHubLoadCompleted;
+        }
     }
 
-    public override void OnNetworkDespawn()
+    // ==============================
+    // HUB SCENE LOADED
+    // ==============================
+
+    private void OnHubLoadCompleted(
+        string sceneName,
+        LoadSceneMode mode,
+        List<ulong> completed,
+        List<ulong> timedOut)
     {
-        playerStats.LifeState.OnValueChanged -= OnLocalLifeChanged;
+        if (!returnPending ||
+            sceneName != "MapaHUB" ||
+            mode != LoadSceneMode.Single)
+            return;
+
         CancelHubReturn();
-        base.OnNetworkDespawn();
+
+        if (!IsServer || !IsSpawned)
+            return;
+
+        if (!playerStats.IsAlive ||
+            !completed.Contains(OwnerClientId) ||
+            timedOut.Contains(OwnerClientId) ||
+            transitionLock == null || !transitionLock.IsLocked.Value ||
+            inventorySynchronization == null ||
+            !inventorySynchronization.MatchesServerSnapshot(
+                serverReturnRevision, serverReturnCapacity, serverReturnHash))
+        {
+            FailServerReturnSave();
+            return;
+        }
+
+        serverReturnSavePending = true;
+
+        serverReturnDeadline =
+            Time.realtimeSinceStartup +
+            transitionSaveTimeout;
+
+        CompleteHubReturnRpc(
+            serverReturnRevision,
+            serverReturnCapacity,
+            serverReturnHash,
+            playerStats.CurrentHealth.Value,
+            playerStats.CurrentMana.Value,
+            Level.Value,
+            Experience.Value,
+            Gold.Value,
+            AvailableStatPoints.Value,
+            AllocatedStrength.Value,
+            AllocatedDexterity.Value,
+            AllocatedIntelligence.Value,
+            AllocatedVitality.Value,
+            AllocatedLuck.Value
+        );
     }
 
-    private void OnHubLoadCompleted(string sceneName,
-        UnityEngine.SceneManagement.LoadSceneMode mode,
-        System.Collections.Generic.List<ulong> completed,
-        System.Collections.Generic.List<ulong> timedOut)
+    // ==============================
+    // RECEIVE RETURN SAVE REQUEST
+    // ==============================
+
+    [Rpc(
+        SendTo.Owner,
+        InvokePermission = RpcInvokePermission.Server
+    )]
+    private void CompleteHubReturnRpc(
+        ulong revision,
+        int capacity,
+        FixedString128Bytes hash,
+        int health,
+        int mana,
+        int level,
+        int xp,
+        int gold,
+        int points,
+        int strength,
+        int dexterity,
+        int intelligence,
+        int vitality,
+        int luck)
     {
-        if (!returnPending || sceneName != "MapaHUB") return;
-        CancelHubReturn();
-        if (!IsServer || !IsSpawned || !playerStats.IsAlive ||
-            !completed.Contains(OwnerClientId) || timedOut.Contains(OwnerClientId)) return;
-        CompleteHubReturnRpc(playerStats.CurrentHealth.Value, playerStats.CurrentMana.Value, Level.Value, Experience.Value, AvailableStatPoints.Value, AllocatedStrength.Value, AllocatedDexterity.Value, AllocatedIntelligence.Value, AllocatedVitality.Value, AllocatedLuck.Value);
+        if (!IsSpawned ||
+            !IsOwner ||
+            localReturnSavePending)
+            return;
+
+        if (revision == 0 ||
+            health <= 0 ||
+            !InventorySyncValidator.IsValidHash(
+                hash.ToString()))
+            return;
+
+        localReturnRevision = revision;
+        localReturnCapacity = capacity;
+        localReturnHash = hash;
+
+        returnHealth = health;
+        returnMana = mana;
+
+        returnLevel = level;
+        returnExperience = xp;
+        returnGold = gold;
+        returnPoints = points;
+
+        returnStrength = strength;
+        returnDexterity = dexterity;
+        returnIntelligence = intelligence;
+        returnVitality = vitality;
+        returnLuck = luck;
+
+        localReturnSavePending = true;
+
+        localReturnDeadline =
+            Time.realtimeSinceStartup +
+            transitionSaveTimeout;
+
+        nextReturnSaveAttempt = 0f;
+
+        Debug.Log(
+            $"[TransitionSave] Received revision {revision}."
+        );
     }
 
-    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-    private void CompleteHubReturnRpc(int health, int mana, int level, int xp, int points, int strength, int dexterity, int intelligence, int vitality, int luck)
+    // ==============================
+    // LOCAL RETURN SAVE RETRY
+    // ==============================
+
+    private void UpdateLocalReturnSave()
     {
-        if (!IsOwner || !playerStats.IsAlive ||
-            !UnityEngine.SceneManagement.SceneManager.GetSceneByName("MapaHUB").isLoaded) return;
-        var character = GameSession.SelectedCharacter;
-        if (character == null || character.characterId != CharacterId.Value.ToString()) return;
-        if (health <= 0) return;
-        CaptureProgression(character, level, xp, points, strength, dexterity, intelligence, vitality, luck);
-        CaptureResources(character, health, mana);
-        if (CharacterSaveSystem.CompleteDungeon(character, database))
-            Debug.Log("[Dungeon] Safe return saved.");
+        if (!localReturnSavePending ||
+            !IsOwner ||
+            !IsSpawned)
+            return;
+
+        if (Time.realtimeSinceStartup >=
+            localReturnDeadline)
+        {
+            FinishLocalReturnSave(false);
+            return;
+        }
+
+        if (playerStats.IsPermanentlyDead)
+        {
+            FinishLocalReturnSave(false);
+            return;
+        }
+
+        if (Time.realtimeSinceStartup <
+            nextReturnSaveAttempt)
+            return;
+
+        nextReturnSaveAttempt =
+            Time.realtimeSinceStartup + 1f;
+
+        if (SceneManager.GetActiveScene().name != "MapaHUB")
+            return;
+
+        CharacterData character =
+            GetLocalLivingCharacter();
+
+        if (character == null)
+            return;
+
+        if (!character.isInDungeon ||
+            !CharacterSaveSystem.IsDungeonLocked(
+                character.characterId))
+        {
+            FinishLocalReturnSave(false);
+            return;
+        }
+
+        if (!inventorySynchronization
+            .MatchesLocalSnapshot(
+                localReturnRevision,
+                localReturnCapacity,
+                localReturnHash))
+            return;
+
+        CharacterData pendingSave =
+            CloneCharacter(character);
+
+        if (pendingSave == null)
+            return;
+
+        if (!CaptureTransitionInventory(
+            pendingSave,
+            localReturnRevision,
+            localReturnCapacity,
+            localReturnHash))
+            return;
+
+        CaptureProgression(
+            pendingSave,
+            returnLevel,
+            returnExperience,
+            returnPoints,
+            returnStrength,
+            returnDexterity,
+            returnIntelligence,
+            returnVitality,
+            returnLuck
+        );
+
+        CaptureResources(
+            pendingSave,
+            returnHealth,
+            returnMana
+        );
+
+        pendingSave.gold = returnGold;
+
+        if (!CharacterSaveSystem.CompleteDungeon(
+            pendingSave,
+            database))
+        {
+            Debug.LogWarning(
+                "[TransitionSave] Save failed. Retrying."
+            );
+
+            return;
+        }
+
+        ApplySuccessfulSave(
+            character,
+            pendingSave
+        );
+
+        Debug.Log(
+            "[TransitionSave] Safe HUB return saved."
+        );
+
+        FinishLocalReturnSave(true);
+    }
+
+    // ==============================
+    // LOCAL SAVE CONFIRMATION
+    // ==============================
+
+    private void FinishLocalReturnSave(
+        bool success)
+    {
+        if (!localReturnSavePending)
+            return;
+
+        localReturnSavePending = false;
+
+        ConfirmHubReturnSaveRpc(
+            success,
+            localReturnRevision,
+            localReturnCapacity,
+            localReturnHash
+        );
+    }
+
+    // ==============================
+    // SERVER SAVE CONFIRMATION
+    // ==============================
+
+    [Rpc(
+        SendTo.Server,
+        InvokePermission = RpcInvokePermission.Owner
+    )]
+    private void ConfirmHubReturnSaveRpc(
+        bool success,
+        ulong revision,
+        int capacity,
+        FixedString128Bytes hash,
+        RpcParams rpcParams = default)
+    {
+        if (!IsServer ||
+            !IsSpawned ||
+            !serverReturnSavePending ||
+            rpcParams.Receive.SenderClientId !=
+                OwnerClientId)
+            return;
+
+        if (Time.realtimeSinceStartup >=
+            serverReturnDeadline)
+        {
+            FailServerReturnSave();
+            return;
+        }
+
+        if (!success ||
+            revision != serverReturnRevision ||
+            capacity != serverReturnCapacity ||
+            !hash.Equals(serverReturnHash))
+        {
+            FailServerReturnSave();
+            return;
+        }
+
+        if (!inventorySynchronization
+            .MatchesServerSnapshot(
+                revision,
+                capacity,
+                hash))
+        {
+            FailServerReturnSave();
+            return;
+        }
+
+        if (serverCharacter != null)
+        {
+            serverCharacter.inventorySave =
+                playerInventory.CaptureServerInventory();
+
+            CaptureCurrentProgression(
+                serverCharacter
+            );
+
+            serverCharacter.isInDungeon = false;
+        }
+
+        if (!transitionLock.CompleteHubReturn())
+        {
+            FailServerReturnSave();
+            return;
+        }
+
+        serverReturnSavePending = false;
+
+        Debug.Log(
+            $"[TransitionSave] Player {OwnerClientId} " +
+            "confirmed save. Inventory unlocked."
+        );
+    }
+
+    // ==============================
+    // SERVER SAVE TIMEOUT
+    // ==============================
+
+    private void UpdateServerReturnSave()
+    {
+        if (!serverReturnSavePending)
+            return;
+
+        if (!playerStats.IsAlive ||
+            Time.realtimeSinceStartup >=
+                serverReturnDeadline)
+        {
+            FailServerReturnSave();
+        }
+    }
+
+    private void FailServerReturnSave()
+    {
+        if (!IsServer)
+            return;
+
+        serverReturnSavePending = false;
+
+        Debug.LogError(
+            $"[TransitionSave] Player {OwnerClientId} " +
+            "failed to confirm safe return. " +
+            "Inventory remains locked."
+        );
+
+        var manager = NetworkManager.Singleton;
+
+        if (manager == null)
+            return;
+
+        if (OwnerClientId ==
+            Unity.Netcode.NetworkManager.ServerClientId)
+        {
+            manager.Shutdown();
+        }
         else
-            Debug.LogError("[Dungeon] Safe return save failed; lock retained.");
+        {
+            manager.DisconnectClient(
+                OwnerClientId
+            );
+        }
     }
 
-    private bool FitsFixedString(string value, int maxBytes)
+    private void ResetTransitionSave()
     {
-        return !string.IsNullOrEmpty(value) &&
-            System.Text.Encoding.UTF8.GetByteCount(value)
-            <= maxBytes;
+        serverReturnSavePending = false;
+        localReturnSavePending = false;
+
+        serverReturnRevision = 0;
+        serverReturnCapacity = 0;
+        serverReturnHash = default;
+
+        localReturnRevision = 0;
+        localReturnCapacity = 0;
+        localReturnHash = default;
+
+        serverReturnDeadline = 0f;
+        localReturnDeadline = 0f;
+
+        nextReturnSaveAttempt = 0f;
     }
+
+    // ==============================
+    // PERMANENT DEATH
+    // ==============================
+
+    private void OnLocalLifeChanged(
+        PlayerLifeState previous,
+        PlayerLifeState current)
+    {
+        if (!IsOwner ||
+            current != PlayerLifeState.Dead ||
+            deathSaveHandled)
+            return;
+
+        CharacterData character =
+            GameSession.SelectedCharacter;
+
+        if (character == null ||
+            character.characterId !=
+                CharacterId.Value.ToString())
+            return;
+
+        localReturnSavePending = false;
+
+        character.isPermanentlyDead = true;
+
+        deathSaveHandled =
+            CharacterSaveSystem.DeleteCharacter(
+                character.characterId
+            );
+    }
+
+    // ==============================
+    // VALIDATION
+    // ==============================
+
+    private bool FitsFixedString(
+        string value,
+        int maxBytes)
+    {
+        return
+            !string.IsNullOrEmpty(value) &&
+            Encoding.UTF8.GetByteCount(value) <=
+                maxBytes;
+    }
+
+    // ==============================
+    // SERVER CHARACTER ACCESS
+    // ==============================
 
     public CharacterData GetServerCharacter()
     {

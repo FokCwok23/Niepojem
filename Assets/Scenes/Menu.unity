@@ -13277,6 +13277,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   menuScene: Menu
+  exitSaveTimeout: 40
 --- !u!4 &1553226041
 Transform:
   m_ObjectHideFlags: 0

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 42ddeee547ad5de4888dc6169bdca83d, type: 3}
   m_Name: CharacterDatabase
   m_EditorClassIdentifier: 
+  itemDatabase: {fileID: 11400000, guid: 79762e7cec6c04848bfda8b22f762633, type: 2}
   baseStats:
     strength: 5
     dexterity: 5

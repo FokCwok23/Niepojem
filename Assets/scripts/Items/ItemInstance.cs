@@ -13,6 +13,10 @@ public class ItemInstance
     [Range(0, MaxUpgradeLevel)]
     public int upgradeLevel;
 
+    // ==============================
+    // EQUIPMENT VALIDATION
+    // ==============================
+
     public static bool IsEquipment(ItemData data)
     {
         return data != null &&
@@ -21,34 +25,54 @@ public class ItemInstance
              data.itemType == ItemType.Accessory);
     }
 
+    // ==============================
+    // INSTANCE ID VALIDATION
+    // ==============================
+
+    public static bool IsValidInstanceId(string id)
+    {
+        return Guid.TryParseExact(
+            id,
+            "D",
+            out Guid guid
+        ) && guid != Guid.Empty;
+    }
+
+    // ==============================
+    // CREATE INSTANCE
+    // ==============================
+
     public static ItemInstance Create(ItemData data)
-{
-    if (data == null || string.IsNullOrWhiteSpace(data.itemId))
-        return null;
-
-    bool isEquipment =
-        data.itemType == ItemType.Weapon ||
-        data.itemType == ItemType.Armor ||
-        data.itemType == ItemType.Accessory;
-
-    ItemInstance instance = new ItemInstance();
-
-    instance.instanceId = System.Guid.NewGuid().ToString();
-    instance.itemId = data.itemId;
-    instance.upgradeLevel = 0;
-
-    if (isEquipment)
     {
-        instance.rarity =
-            (ItemRarity)UnityEngine.Random.Range(0, 5);
-    }
-    else
-    {
-        instance.rarity = data.rarity;
+        if (data == null ||
+            !ItemDatabase.IsValidItemId(data.itemId) ||
+            !Enum.IsDefined(typeof(ItemType), data.itemType) ||
+            !Enum.IsDefined(typeof(ItemRarity), data.rarity))
+            return null;
+
+        ItemInstance instance = new ItemInstance
+        {
+            instanceId = Guid.NewGuid().ToString("D"),
+            itemId = data.itemId,
+            upgradeLevel = 0
+        };
+
+        if (IsEquipment(data))
+        {
+            instance.rarity =
+                (ItemRarity)UnityEngine.Random.Range(0, 5);
+        }
+        else
+        {
+            instance.rarity = data.rarity;
+        }
+
+        return instance;
     }
 
-    return instance;
-}
+    // ==============================
+    // GET ITEM DATA
+    // ==============================
 
     public ItemData GetData(ItemDatabase database)
     {
@@ -57,18 +81,54 @@ public class ItemInstance
             : database.GetItem(itemId);
     }
 
+    // ==============================
+    // VALIDATION
+    // ==============================
+
     public bool IsValid(ItemDatabase database)
     {
+        if (database == null ||
+            !IsValidInstanceId(instanceId) ||
+            !ItemDatabase.IsValidItemId(itemId))
+            return false;
+
         ItemData data = GetData(database);
 
-        return data != null &&
-            Guid.TryParseExact(instanceId, "D", out _) &&
-            Enum.IsDefined(typeof(ItemRarity), rarity) &&
-            upgradeLevel >= 0 &&
-            upgradeLevel <= MaxUpgradeLevel &&
-            (IsEquipment(data) ||
-             (upgradeLevel == 0 && rarity == data.rarity));
+        if (data == null)
+            return false;
+
+        if (!Enum.IsDefined(
+            typeof(ItemType),
+            data.itemType))
+            return false;
+
+        if (!Enum.IsDefined(
+            typeof(ItemRarity),
+            data.rarity))
+            return false;
+
+        if (!Enum.IsDefined(
+            typeof(ItemRarity),
+            rarity))
+            return false;
+
+        if (upgradeLevel < 0 ||
+            upgradeLevel > MaxUpgradeLevel)
+            return false;
+
+        if (!IsEquipment(data))
+        {
+            if (upgradeLevel != 0 ||
+                rarity != data.rarity)
+                return false;
+        }
+
+        return true;
     }
+
+    // ==============================
+    // UPGRADE
+    // ==============================
 
     public bool CanUpgrade(ItemDatabase database)
     {
@@ -83,8 +143,13 @@ public class ItemInstance
             return false;
 
         upgradeLevel++;
+
         return true;
     }
+
+    // ==============================
+    // RARITY MULTIPLIER
+    // ==============================
 
     public float GetRarityMultiplier()
     {
@@ -110,11 +175,18 @@ public class ItemInstance
         }
     }
 
+    // ==============================
+    // UPGRADE MULTIPLIER
+    // ==============================
+
     public float GetUpgradeMultiplier()
     {
         return 1f +
-            Mathf.Clamp(upgradeLevel, 0, MaxUpgradeLevel)
-            * 0.1f;
+            Mathf.Clamp(
+                upgradeLevel,
+                0,
+                MaxUpgradeLevel
+            ) * 0.1f;
     }
 
     public float GetTotalMultiplier()
@@ -127,6 +199,10 @@ public class ItemInstance
     {
         return baseStat * GetTotalMultiplier();
     }
+
+    // ==============================
+    // DISPLAY NAME
+    // ==============================
 
     public string GetDisplayName(ItemDatabase database)
     {

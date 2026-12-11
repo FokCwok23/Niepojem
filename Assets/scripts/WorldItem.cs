@@ -23,6 +23,10 @@ public class WorldItem : NetworkBehaviour
     private float protectionEndTime;
 
     private bool pickupInProgress;
+    private ulong pickupClientId;
+
+    public bool IsReservedBy(ulong clientId) =>
+        IsServer && IsSpawned && pickupInProgress && pickupClientId == clientId;
 
     // ==============================
     // INITIALIZATION
@@ -116,6 +120,7 @@ public class WorldItem : NetworkBehaviour
         if (!CanBePickedUpBy(clientId))
             return false;
 
+        pickupClientId = clientId;
         pickupInProgress = true;
 
         return true;
@@ -263,10 +268,29 @@ public class WorldItem : NetworkBehaviour
     // ==============================
 
     public ItemStack GetStack()
-    {
-        if (!IsServer)
-            return null;
+{
+    if (!IsServer ||
+        !IsSpawned ||
+        worldItemData == null ||
+        worldItemData.stack == null)
+        return null;
 
-        return worldItemData?.stack;
-    }
+    ItemStack source = worldItemData.stack;
+
+    if (!source.IsValid(database))
+        return null;
+
+    ItemInstance clonedItem = new ItemInstance
+    {
+        instanceId = source.item.instanceId,
+        itemId = source.item.itemId,
+        rarity = source.item.rarity,
+        upgradeLevel = source.item.upgradeLevel
+    };
+
+    return new ItemStack(
+        clonedItem,
+        source.amount
+    );
+}
 }

@@ -26,16 +26,29 @@ public class PlayerItemPickup : NetworkBehaviour
 
     private float nextCheckTime;
 
+    private readonly HashSet<WorldItem> checkedItems =
+        new HashSet<WorldItem>();
+
+    // ==============================
+    // INITIALIZATION
+    // ==============================
+
     private void Awake()
     {
-        playerStats =
-            GetComponent<PlayerStats>();
+        playerStats = GetComponent<PlayerStats>();
 
         playerInventory =
             GetComponent<PlayerInventory>();
 
         playerNotification =
             GetComponent<PlayerNotification>();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        nextCheckTime = 0f;
+
+        checkedItems.Clear();
     }
 
     // ==============================
@@ -47,8 +60,13 @@ public class PlayerItemPickup : NetworkBehaviour
         if (!IsServer || !IsSpawned)
             return;
 
+        if (database == null ||
+            playerStats == null ||
+            playerInventory == null)
+            return;
+
         if (!playerStats.IsInitialized.Value ||
-            !playerStats.IsAlive)
+            !playerStats.IsAlive || !playerInventory.CanModifyInventory)
             return;
 
         if (Time.time < nextCheckTime)
@@ -66,17 +84,19 @@ public class PlayerItemPickup : NetworkBehaviour
 
     private void CheckNearbyItems()
     {
+        checkedItems.Clear();
+
         Collider2D[] colliders =
             Physics2D.OverlapCircleAll(
                 transform.position,
                 pickupRange
             );
 
-        var checkedItems =
-            new HashSet<WorldItem>();
-
         foreach (Collider2D hit in colliders)
         {
+            if (hit == null)
+                continue;
+
             WorldItem worldItem =
                 hit.GetComponentInParent<WorldItem>();
 
@@ -89,19 +109,23 @@ public class PlayerItemPickup : NetworkBehaviour
 
             TryPickup(worldItem);
         }
+
+        checkedItems.Clear();
     }
 
     // ==============================
-    // PICKUP
+    // PICKUP VALIDATION
     // ==============================
 
-    private bool TryPickup(WorldItem worldItem)
+    private bool CanAttemptPickup(WorldItem worldItem)
     {
         if (!IsServer ||
             !IsSpawned ||
             worldItem == null ||
             !worldItem.IsSpawned ||
-            database == null)
+            database == null ||
+            playerStats == null ||
+            playerInventory == null)
             return false;
 
         if (!playerStats.IsInitialized.Value ||
@@ -118,82 +142,109 @@ public class PlayerItemPickup : NetworkBehaviour
             distance > pickupRange)
             return false;
 
-        // Check pickup protection.
+        return worldItem.CanBePickedUpBy(
+            OwnerClientId
+        );
+    }
 
-        if (!worldItem.CanBePickedUpBy(OwnerClientId))
+    // ==============================
+    // PICKUP
+    // ==============================
+
+    private bool TryPickup(WorldItem worldItem)
+    {
+        if (!CanAttemptPickup(worldItem))
             return false;
 
-        ItemStack stack = worldItem.GetStack();
-
-        if (stack == null ||
-            !stack.IsValid(database))
-            return false;
-
-        // Check available space.
-
-        int availableSpace =
-            playerInventory.GetAvailableItemSpace(stack);
-
-        if (availableSpace <= 0)
-        {
-            NotifyInventoryFull();
-
-            return false;
-        }
-
-        // Reserve world item.
+        // Reserve the world item before reading its data.
 
         if (!worldItem.TryBeginPickup(OwnerClientId))
             return false;
 
-        int originalAmount = stack.amount;
+        bool releaseReservation = true;
 
-        // Add as many items as possible.
-
-        int pickedAmount =
-            playerInventory.TryAddItemPartial(stack);
-
-        if (pickedAmount <= 0)
+        try
         {
-            worldItem.CancelPickup();
+            ItemStack stack = worldItem.GetStack();
+
+            if (stack == null ||
+                !stack.IsValid(database))
+                return false;
+
+            // Invalid operations are not inventory full.
+
+            if (!InventoryDuplicateGuard.IsInstanceAvailable(stack.item.instanceId, worldItem))
+                return false;
+
+            if (!playerInventory.CanReceivePickup(stack))
+                return false;
+
+            int availableSpace =
+                playerInventory.GetAvailableItemSpace(stack);
+
+            if (availableSpace <= 0)
+            {
+                NotifyInventoryFull();
+
+                return false;
+            }
+
+            int originalAmount = stack.amount;
+
+            // From this point an exception could occur
+            // after inventory data has already changed.
+
+            releaseReservation = false;
+
+            int pickedAmount =
+                playerInventory.TryAddReservedWorldItem(worldItem);
+
+            if (pickedAmount <= 0)
+            {
+                releaseReservation = true;
+
+                return false;
+            }
+
+            // Finalize the committed pickup.
+
+            if (!worldItem.CompletePickup(pickedAmount))
+            {
+                Debug.LogError(
+                    "[Pickup] Failed to finalize committed pickup!"
+                );
+
+                // Keep the reservation to prevent duplication.
+
+                return false;
+            }
+
+            releaseReservation = true;
+
+            // Notify only when some items remain.
+
+            if (pickedAmount < originalAmount)
+            {
+                NotifyInventoryFull();
+            }
+
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogException(exception);
 
             return false;
         }
-
-        // Update remaining world item amount.
-
-        if (!worldItem.CompletePickup(pickedAmount))
+        finally
         {
-            Debug.LogError(
-                "[Pickup] Failed to complete committed pickup!"
-            );
-
-            // Keep the reservation to prevent duplication.
-
-            return false;
+            if (releaseReservation &&
+                worldItem != null &&
+                worldItem.IsSpawned)
+            {
+                worldItem.CancelPickup();
+            }
         }
-
-        // Partial pickup.
-
-        if (pickedAmount < originalAmount)
-        {
-            Debug.Log(
-                $"[Pickup] Player {OwnerClientId} " +
-                $"picked up {pickedAmount}/{originalAmount}. " +
-                $"Remaining: {originalAmount - pickedAmount}."
-            );
-
-            NotifyInventoryFull();
-        }
-        else
-        {
-            Debug.Log(
-                $"[Pickup] Player {OwnerClientId} " +
-                $"picked up {pickedAmount} item(s)."
-            );
-        }
-
-        return true;
     }
 
     // ==============================
@@ -209,6 +260,19 @@ public class PlayerItemPickup : NetworkBehaviour
             return;
 
         playerNotification.NotifyInventoryFull();
+    }
+
+    // ==============================
+    // NETWORK DESPAWN
+    // ==============================
+
+    public override void OnNetworkDespawn()
+    {
+        checkedItems.Clear();
+
+        nextCheckTime = 0f;
+
+        base.OnNetworkDespawn();
     }
 
     // ==============================

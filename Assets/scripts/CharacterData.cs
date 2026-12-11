@@ -4,25 +4,18 @@ using System.Collections.Generic;
 [Serializable]
 public class CharacterData
 {
-    public bool HasValidRuneSelection()
-{
-    return
-        !string.IsNullOrWhiteSpace(firstRuneId) &&
-        !string.IsNullOrWhiteSpace(secondRuneId) &&
-        firstRuneId != secondRuneId;
-}
     // Save information
     public int saveVersion = 1;
     public string characterId;
     public string characterName;
 
-// Dungeon session
-public bool isInDungeon = false;
+    // Dungeon session
+    public bool isInDungeon = false;
 
-// Permanent death
-public bool isPermanentlyDead = false;
+    // Permanent death
+    public bool isPermanentlyDead = false;
 
-    // Persistent resources (old saves have no snapshot)
+    // Persistent resources
     public bool hasSavedResources;
     public int savedHealth;
     public int savedMana;
@@ -36,17 +29,22 @@ public bool isPermanentlyDead = false;
     // Character customization
     public string raceId;
     public string firstRuneId;
-public string secondRuneId;
+    public string secondRuneId;
     public string originId;
 
     // Allocated stat points
     public CharacterStats allocatedStats =
         new CharacterStats();
 
-    // Inventory and equipment
+    // Legacy inventory
     public List<string> inventory =
         new List<string>();
 
+    // Inventory save data
+    public InventorySaveData inventorySave =
+        new InventorySaveData();
+
+    // Equipment
     public List<string> equipment =
         new List<string>();
 
@@ -60,5 +58,13 @@ public string secondRuneId;
 
         creationDate = DateTime.UtcNow.ToString("O");
         lastPlayedDate = creationDate;
+    }
+
+    public bool HasValidRuneSelection()
+    {
+        return
+            !string.IsNullOrWhiteSpace(firstRuneId) &&
+            !string.IsNullOrWhiteSpace(secondRuneId) &&
+            firstRuneId != secondRuneId;
     }
 }

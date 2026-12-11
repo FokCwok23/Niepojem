@@ -7,7 +7,10 @@ public class InventoryData
     public const int DefaultCapacity = 20;
     public const int HotbarCapacity = 6;
     public const int BackpackStartIndex = HotbarCapacity;
+public const int MaxBackpackCapacity = 500;
 
+public const int MaxTotalCapacity =
+    MaxBackpackCapacity + HotbarCapacity;
     public List<InventorySlot> slots =
         new List<InventorySlot>();
 
@@ -23,18 +26,22 @@ public class InventoryData
     {
     }
 
-    public InventoryData(int capacity)
+public InventoryData(int capacity)
+{
+    capacity = Math.Clamp(
+        capacity,
+        DefaultCapacity,
+        MaxBackpackCapacity
+    );
+
+    int totalCapacity =
+        capacity + HotbarCapacity;
+
+    for (int i = 0; i < totalCapacity; i++)
     {
-        if (capacity < DefaultCapacity)
-            capacity = DefaultCapacity;
-
-        int totalCapacity = capacity + HotbarCapacity;
-
-        for (int i = 0; i < totalCapacity; i++)
-        {
-            slots.Add(new InventorySlot());
-        }
+        slots.Add(new InventorySlot());
     }
+}
 
     // ==============================
     // INDEX VALIDATION
@@ -232,16 +239,20 @@ public class InventoryData
     // BACKPACK EXPANSION
     // ==============================
 
-    public bool ExpandCapacity(int additionalSlots)
+public bool ExpandCapacity(int additionalSlots)
+{
+    if (additionalSlots <= 0)
+        return false;
+
+    if (additionalSlots >
+        MaxBackpackCapacity - BackpackCapacity)
+        return false;
+
+    for (int i = 0; i < additionalSlots; i++)
     {
-        if (additionalSlots <= 0)
-            return false;
-
-        for (int i = 0; i < additionalSlots; i++)
-        {
-            slots.Add(new InventorySlot());
-        }
-
-        return true;
+        slots.Add(new InventorySlot());
     }
+
+    return true;
+}
 }

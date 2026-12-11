@@ -5,6 +5,16 @@ using UnityEngine;
     menuName = "Character/Database")]
 public class CharacterDatabase : ScriptableObject
 {
+    [Header("Inventory")]
+    [SerializeField] private ItemDatabase itemDatabase;
+
+    public ItemDatabase ItemDatabase => itemDatabase;
+
+    public bool HasValidItemDatabase()
+    {
+        return itemDatabase != null && itemDatabase.IsDatabaseValid();
+    }
+
     [Header("Base Stats")]
     public CharacterStats baseStats =
         new CharacterStats(5, 5, 5, 5, 5);

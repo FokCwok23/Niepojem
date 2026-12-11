@@ -58,7 +58,8 @@ public class WorldItemSpawner : MonoBehaviour
 
         if (manager == null ||
             !manager.IsListening ||
-            !manager.IsServer)
+            !manager.IsServer ||
+            manager.ShutdownInProgress)
             return null;
 
         if (worldItemPrefab == null ||
@@ -67,12 +68,29 @@ public class WorldItemSpawner : MonoBehaviour
             !stack.IsValid(database))
             return null;
 
+        // Prevent spawning an existing item instance.
+
+        if (!InventoryDuplicateGuard.IsInstanceAvailable(
+            stack.item.instanceId))
+        {
+            Debug.LogError(
+                "[WorldItemSpawner] Duplicate instance blocked: " +
+                stack.item.instanceId
+            );
+
+            return null;
+        }
+
         if (float.IsNaN(position.x) ||
             float.IsNaN(position.y) ||
             float.IsNaN(position.z) ||
             float.IsInfinity(position.x) ||
             float.IsInfinity(position.y) ||
             float.IsInfinity(position.z))
+            return null;
+
+        if (float.IsNaN(protectionDuration) ||
+            float.IsInfinity(protectionDuration))
             return null;
 
         GameObject obj = null;
@@ -108,6 +126,15 @@ public class WorldItemSpawner : MonoBehaviour
                 );
             }
 
+            // Final duplicate check before network spawn.
+
+            if (!InventoryDuplicateGuard.IsInstanceAvailable(
+                stack.item.instanceId))
+            {
+                Destroy(obj);
+                return null;
+            }
+
             networkObject.Spawn(true);
 
             if (!networkObject.IsSpawned)
@@ -122,15 +149,17 @@ public class WorldItemSpawner : MonoBehaviour
         {
             Debug.LogException(exception);
 
+            // If spawning already succeeded, do not report
+            // failure and restore another copy to inventory.
+
             if (networkObject != null &&
                 networkObject.IsSpawned)
             {
-                networkObject.Despawn(true);
+                return networkObject.GetComponent<WorldItem>();
             }
-            else if (obj != null)
-            {
+
+            if (obj != null)
                 Destroy(obj);
-            }
 
             return null;
         }
@@ -150,6 +179,9 @@ public class WorldItemSpawner : MonoBehaviour
 
         ItemInstance instance =
             ItemInstance.Create(data);
+
+        if (instance == null)
+            return null;
 
         ItemStack stack =
             new ItemStack(instance, amount);
