@@ -150,6 +150,8 @@ GameObject:
   - component: {fileID: 2139577850516944976}
   - component: {fileID: 4505587492593532430}
   - component: {fileID: 1174171681227562966}
+  - component: {fileID: 3226296020583749548}
+  - component: {fileID: 9147136018658144324}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1714,6 +1716,41 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   saveTimeout: 30
   retryInterval: 0.5
+--- !u!114 &3226296020583749548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d31d17a950ea24042be5f55cc72295bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!95 &9147136018658144324
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: e386c6a85e4e0754ba0636ca67d7c71e, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &6837244014075259901
 GameObject:
   m_ObjectHideFlags: 0

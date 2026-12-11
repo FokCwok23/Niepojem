@@ -48,6 +48,8 @@ public class PlayerMovement : NetworkBehaviour
     private float jumpBufferCounter;
     private int extraJumpsLeft;
 
+    public bool IsGrounded => isGrounded;
+
     private bool jumpRequestPending;
 
     private void Awake()
