@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
@@ -13,15 +12,15 @@ public class RoomManager : NetworkBehaviour
     private float RandomRange(float min, float max)
     {
         return min + (float)dungeonRandom.NextDouble()
-        * (max - min);
+            * (max - min);
     }
 
     private readonly NetworkVariable<int> dungeonSeed =
-    new NetworkVariable<int>(
-    0,
-    NetworkVariableReadPermission.Everyone,
-    NetworkVariableWritePermission.Server
-    );
+        new NetworkVariable<int>(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
 
     private System.Random dungeonRandom;
     private bool generationStarted = false;
@@ -36,83 +35,27 @@ public class RoomManager : NetworkBehaviour
     [System.Serializable]
     private class MapLayout
     {
-        public int width, height, cellWidth, cellHeight;
+        public int width, height;
+
+        public float cellWidth;
+        public float cellHeight;
+
+        public float corridorWidth;
+        public float corridorHeight;
+
+        public int startX;
+        public int startY;
+
         public List<MapPiece> pieces = new List<MapPiece>();
     }
 
     private MapLayout layout;
+
     private readonly NetworkVariable<Unity.Collections.FixedString4096Bytes> layoutJson =
         new NetworkVariable<Unity.Collections.FixedString4096Bytes>();
+
     public int DungeonSeed => dungeonSeed.Value;
 
-    public override void OnNetworkSpawn()
-    {
-        if (IsServer)
-        {
-            dungeonSeed.Value = UnityEngine.Random.Range(1, int.MaxValue);
-            layout = new MapLayout { width = gridSizeX, height = gridSizeY,
-                cellWidth = roomWidth, cellHeight = roomHeight };
-            InitializeGeneration();
-        }
-        else
-        {
-            layoutJson.OnValueChanged += OnLayoutChanged;
-            if (layoutJson.Value.Length > 0)
-                BuildClientMap(layoutJson.Value.ToString());
-        }
-    }
-
-    private void OnLayoutChanged(Unity.Collections.FixedString4096Bytes oldValue,
-        Unity.Collections.FixedString4096Bytes newValue)
-    {
-        if (newValue.Length > 0) BuildClientMap(newValue.ToString());
-    }
-
-    public override void OnNetworkDespawn()
-    {
-        layoutJson.OnValueChanged -= OnLayoutChanged;
-    }
-
-    private GameObject CreatePiece(GameObject prefab, Vector2Int index, string objectName)
-    {
-        int kind = prefab == startingRoomPrefab ? 0 : prefab == teleportationRoomPrefab ? 1 :
-            prefab == horizontalCorridorPrefab ? 2 : prefab == verticalCorridorPrefab ? 3 : 4;
-        layout.pieces.Add(new MapPiece { kind = kind, variant = kind == 4 ? System.Array.IndexOf(roomPrefabs, prefab) : 0,
-            x = index.x, y = index.y, objectName = objectName });
-        GameObject obj = Instantiate(prefab, GetPositionFromGridIndex(index), Quaternion.identity);
-        obj.name = objectName;
-        return obj;
-    }
-
-    private void BuildClientMap(string json)
-    {
-        if (generationStarted) return;
-        generationStarted = true;
-        MapLayout data = JsonUtility.FromJson<MapLayout>(json);
-        gridSizeX = data.width; gridSizeY = data.height;
-        roomWidth = data.cellWidth; roomHeight = data.cellHeight;
-        roomGrid = new int[gridSizeX, gridSizeY];
-        foreach (MapPiece piece in data.pieces)
-        {
-            GameObject prefab = piece.kind == 0 ? startingRoomPrefab : piece.kind == 1 ? teleportationRoomPrefab :
-                piece.kind == 2 ? horizontalCorridorPrefab : piece.kind == 3 ? verticalCorridorPrefab : roomPrefabs[piece.variant];
-            Vector2Int index = new Vector2Int(piece.x, piece.y);
-            GameObject obj = Instantiate(prefab, GetPositionFromGridIndex(index), Quaternion.identity);
-            obj.name = piece.objectName;
-            bool corridor = piece.kind == 2 || piece.kind == 3;
-            roomGrid[index.x, index.y] = corridor ? CORRIDOR : ROOM;
-            if (!corridor)
-            {
-                obj.GetComponent<Room>().RoomIndex = index;
-                roomObjects.Add(obj);
-                roomCount++;
-                if (piece.kind == 0) { startingRoomIndex = index; PlayerSpawnPoint = obj.transform.Find("PlayerSpawnPoint"); }
-            }
-        }
-        GenerateDoors();
-        generationComplete = true;
-        Debug.Log("Mapa odebrana od hosta: " + data.pieces.Count + " elementow");
-    }
     [Header("Starting Room")]
     [SerializeField] GameObject startingRoomPrefab;
 
@@ -125,7 +68,6 @@ public class RoomManager : NetworkBehaviour
     [Header("Corridor Prefabs")]
     [SerializeField] GameObject horizontalCorridorPrefab;
     [SerializeField] GameObject verticalCorridorPrefab;
-
 
     [Header("Room Settings")]
     [SerializeField] int minRooms = 5;
@@ -141,8 +83,21 @@ public class RoomManager : NetworkBehaviour
     [SerializeField, Range(0f, 100f)]
     float extraConnectionChance = 35f;
 
-    private int roomWidth = 25;
-    private int roomHeight = 15;
+    [Header("Room Dimensions")]
+    [SerializeField, Min(0.01f)]
+    private float roomWidth = 30f;
+
+    [SerializeField, Min(0.01f)]
+    private float roomHeight = 20f;
+
+    [Header("Corridor Dimensions")]
+    [Tooltip("Szerokosc poziomego korytarza.")]
+    [SerializeField, Min(0.01f)]
+    private float corridorWidth = 15f;
+
+    [Tooltip("Wysokosc pionowego korytarza.")]
+    [SerializeField, Min(0.01f)]
+    private float corridorHeight = 10f;
 
     private const int EMPTY = 0;
     private const int ROOM = 1;
@@ -155,9 +110,11 @@ public class RoomManager : NetworkBehaviour
 
     private Vector2Int startingRoomIndex;
 
-    private List<GameObject> roomObjects = new List<GameObject>();
+    private List<GameObject> roomObjects =
+        new List<GameObject>();
 
     private bool generationComplete = false;
+
     public static RoomManager Instance;
 
     public bool GenerationComplete => generationComplete;
@@ -169,67 +126,290 @@ public class RoomManager : NetworkBehaviour
         Instance = this;
     }
 
+    // ==========================================
+    // NETWORK
+    // ==========================================
+
+    public override void OnNetworkSpawn()
+    {
+        if (IsServer)
+        {
+            dungeonSeed.Value =
+                UnityEngine.Random.Range(1, int.MaxValue);
+
+            layout = new MapLayout
+            {
+                width = gridSizeX,
+                height = gridSizeY,
+
+                cellWidth = roomWidth,
+                cellHeight = roomHeight,
+
+                corridorWidth = corridorWidth,
+                corridorHeight = corridorHeight
+            };
+
+            InitializeGeneration();
+        }
+        else
+        {
+            layoutJson.OnValueChanged += OnLayoutChanged;
+
+            if (layoutJson.Value.Length > 0)
+            {
+                BuildClientMap(layoutJson.Value.ToString());
+            }
+        }
+    }
+
+    private void OnLayoutChanged(
+        Unity.Collections.FixedString4096Bytes oldValue,
+        Unity.Collections.FixedString4096Bytes newValue)
+    {
+        if (newValue.Length > 0)
+        {
+            BuildClientMap(newValue.ToString());
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        layoutJson.OnValueChanged -= OnLayoutChanged;
+    }
+
+    // ==========================================
+    // CREATE MAP PIECE
+    // ==========================================
+
+    private GameObject CreatePiece(
+        GameObject prefab,
+        Vector2Int index,
+        string objectName)
+    {
+        int kind =
+            prefab == startingRoomPrefab ? 0 :
+            prefab == teleportationRoomPrefab ? 1 :
+            prefab == horizontalCorridorPrefab ? 2 :
+            prefab == verticalCorridorPrefab ? 3 : 4;
+
+        layout.pieces.Add(new MapPiece
+        {
+            kind = kind,
+
+            variant = kind == 4
+                ? System.Array.IndexOf(roomPrefabs, prefab)
+                : 0,
+
+            x = index.x,
+            y = index.y,
+
+            objectName = objectName
+        });
+
+        GameObject obj = Instantiate(
+            prefab,
+            GetPositionFromGridIndex(index),
+            Quaternion.identity
+        );
+
+        obj.name = objectName;
+
+        return obj;
+    }
+
+    // ==========================================
+    // CLIENT MAP
+    // ==========================================
+
+    private void BuildClientMap(string json)
+    {
+        if (generationStarted)
+            return;
+
+        generationStarted = true;
+
+        MapLayout data =
+            JsonUtility.FromJson<MapLayout>(json);
+
+        gridSizeX = data.width;
+        gridSizeY = data.height;
+
+        roomWidth = data.cellWidth;
+        roomHeight = data.cellHeight;
+
+        corridorWidth = data.corridorWidth;
+        corridorHeight = data.corridorHeight;
+
+        startingRoomIndex = new Vector2Int(
+            data.startX,
+            data.startY
+        );
+
+        roomGrid = new int[gridSizeX, gridSizeY];
+
+        foreach (MapPiece piece in data.pieces)
+        {
+            GameObject prefab =
+                piece.kind == 0 ? startingRoomPrefab :
+                piece.kind == 1 ? teleportationRoomPrefab :
+                piece.kind == 2 ? horizontalCorridorPrefab :
+                piece.kind == 3 ? verticalCorridorPrefab :
+                roomPrefabs[piece.variant];
+
+            Vector2Int index =
+                new Vector2Int(piece.x, piece.y);
+
+            GameObject obj = Instantiate(
+                prefab,
+                GetPositionFromGridIndex(index),
+                Quaternion.identity
+            );
+
+            obj.name = piece.objectName;
+
+            bool corridor =
+                piece.kind == 2 || piece.kind == 3;
+
+            roomGrid[index.x, index.y] =
+                corridor ? CORRIDOR : ROOM;
+
+            if (!corridor)
+            {
+                obj.GetComponent<Room>().RoomIndex = index;
+
+                roomObjects.Add(obj);
+
+                roomCount++;
+
+                if (piece.kind == 0)
+                {
+                    startingRoomIndex = index;
+
+                    PlayerSpawnPoint =
+                        obj.transform.Find("PlayerSpawnPoint");
+                }
+            }
+        }
+
+        GenerateDoors();
+
+        generationComplete = true;
+
+        Debug.Log(
+            "Mapa odebrana od hosta: " +
+            data.pieces.Count +
+            " elementow"
+        );
+    }
+
+    // ==========================================
+    // INITIALIZE GENERATION
+    // ==========================================
 
     private void InitializeGeneration()
     {
         if (generationStarted)
-        return;
+            return;
 
         generationStarted = true;
 
-        dungeonRandom = new System.Random(dungeonSeed.Value);
+        dungeonRandom =
+            new System.Random(dungeonSeed.Value);
 
         Debug.Log("Dungeon Seed: " + dungeonSeed.Value);
         Debug.Log("RoomManager uruchomiony!");
 
-        if (minRooms < 1 || maxRooms < minRooms || maxRooms == int.MaxValue)
+        if (minRooms < 1 ||
+            maxRooms < minRooms ||
+            maxRooms == int.MaxValue)
         {
-            Debug.LogError("Niepoprawny zakres liczby pokoi!");
+            Debug.LogError(
+                "Niepoprawny zakres liczby pokoi!"
+            );
+
             enabled = false;
             return;
         }
 
         if (gridSizeX < 5 || gridSizeY < 5)
         {
-            Debug.LogError("Siatka musi mieć minimum 5x5!");
+            Debug.LogError(
+                "Siatka musi miec minimum 5x5!"
+            );
+
+            enabled = false;
+            return;
+        }
+
+        if (roomWidth <= 0f ||
+            roomHeight <= 0f ||
+            corridorWidth <= 0f ||
+            corridorHeight <= 0f)
+        {
+            Debug.LogError(
+                "Wymiary pokoi i korytarzy musza byc wieksze od 0!"
+            );
+
             enabled = false;
             return;
         }
 
         if (startingRoomPrefab == null ||
-        teleportationRoomPrefab == null ||
-        roomPrefabs == null ||
-        roomPrefabs.Length == 0 ||
-        horizontalCorridorPrefab == null ||
-        verticalCorridorPrefab == null ||
-        startingRoomPrefab.GetComponent<Room>() == null ||
-        teleportationRoomPrefab.GetComponent<Room>() == null)
+            teleportationRoomPrefab == null ||
+            roomPrefabs == null ||
+            roomPrefabs.Length == 0 ||
+            horizontalCorridorPrefab == null ||
+            verticalCorridorPrefab == null ||
+            startingRoomPrefab.GetComponent<Room>() == null ||
+            teleportationRoomPrefab.GetComponent<Room>() == null)
         {
-            Debug.LogError("Nie przypisano wszystkich prefabów pokoi!");
+            Debug.LogError(
+                "Nie przypisano wszystkich prefabow pokoi!"
+            );
+
             enabled = false;
             return;
         }
 
         roomGrid = new int[gridSizeX, gridSizeY];
 
-        targetRoomCount = RandomRange(minRooms, maxRooms + 1);
+        targetRoomCount =
+            RandomRange(minRooms, maxRooms + 1);
 
-        Debug.Log("Docelowa liczba zwykłych pokoi: " + targetRoomCount);
-
-        startingRoomIndex = new Vector2Int(
-        RandomRange(2, gridSizeX - 2),
-        RandomRange(2, gridSizeY - 2)
+        Debug.Log(
+            "Docelowa liczba zwyklych pokoi: " +
+            targetRoomCount
         );
 
+        startingRoomIndex = new Vector2Int(
+            RandomRange(2, gridSizeX - 2),
+            RandomRange(2, gridSizeY - 2)
+        );
+
+        layout.startX = startingRoomIndex.x;
+        layout.startY = startingRoomIndex.y;
+
         GenerateStartingRoom();
+
         if (PlayerSpawnPoint == null)
-        enabled = false;
+        {
+            enabled = false;
+        }
     }
+
+    // ==========================================
+    // UPDATE
+    // ==========================================
 
     private void Update()
     {
-        if (!IsSpawned || !IsServer || !generationStarted || generationComplete)
-        return;
+        if (!IsSpawned ||
+            !IsServer ||
+            !generationStarted ||
+            generationComplete)
+        {
+            return;
+        }
 
         if (roomCount >= targetRoomCount)
         {
@@ -237,57 +417,87 @@ public class RoomManager : NetworkBehaviour
             return;
         }
 
-        // Każda próba wybiera losowy istniejący pokój
-        // i próbuje rozbudować mapę.
         if (!TryGenerateFromExistingRooms())
         {
-            Debug.LogWarning("Brak wolnego miejsca na kolejne pokoje.");
+            Debug.LogWarning(
+                "Brak wolnego miejsca na kolejne pokoje."
+            );
+
             FinishGeneration();
         }
     }
 
+    // ==========================================
+    // GRID
+    // ==========================================
+
     private bool IsInsideGrid(Vector2Int index)
     {
         return index.x >= 0 &&
-        index.x < gridSizeX &&
-        index.y >= 0 &&
-        index.y < gridSizeY;
+               index.x < gridSizeX &&
+               index.y >= 0 &&
+               index.y < gridSizeY;
     }
 
-    private Vector3 GetPositionFromGridIndex(Vector2Int gridIndex)
+    // NOWE POZYCJONOWANIE POKOI I KORYTARZY
+
+    private Vector3 GetPositionFromGridIndex(
+        Vector2Int gridIndex)
     {
+        float stepX =
+            (roomWidth + corridorWidth) / 2f;
+
+        float stepY =
+            (roomHeight + corridorHeight) / 2f;
+
         return new Vector3(
-        roomWidth * (gridIndex.x - gridSizeX / 2),
-        roomHeight * (gridIndex.y - gridSizeY / 2),
-        0
+            stepX * (gridIndex.x - gridSizeX / 2),
+            stepY * (gridIndex.y - gridSizeY / 2),
+            0f
         );
     }
 
-    private bool IsWithinGenerationArea(Vector2Int roomIndex)
+    private bool IsWithinGenerationArea(
+        Vector2Int roomIndex)
     {
-        int distanceX = Mathf.Abs(roomIndex.x - startingRoomIndex.x);
-        int distanceY = Mathf.Abs(roomIndex.y - startingRoomIndex.y);
+        int distanceX = Mathf.Abs(
+            roomIndex.x - startingRoomIndex.x
+        );
 
-        return Mathf.Max(distanceX, distanceY) <= maxRoomDistanceFromStart;
+        int distanceY = Mathf.Abs(
+            roomIndex.y - startingRoomIndex.y
+        );
+
+        return Mathf.Max(distanceX, distanceY)
+            <= maxRoomDistanceFromStart;
     }
 
     private GameObject GetRandomRoomPrefab()
     {
-        List<GameObject> validPrefabs = new List<GameObject>();
+        List<GameObject> validPrefabs =
+            new List<GameObject>();
 
         foreach (GameObject prefab in roomPrefabs)
         {
-            if (prefab != null && prefab.GetComponent<Room>() != null)
-            validPrefabs.Add(prefab);
+            if (prefab != null &&
+                prefab.GetComponent<Room>() != null)
+            {
+                validPrefabs.Add(prefab);
+            }
         }
 
         if (validPrefabs.Count == 0)
         {
-            Debug.LogError("Brak poprawnych prefabów Room!");
+            Debug.LogError(
+                "Brak poprawnych prefabow Room!"
+            );
+
             return null;
         }
 
-        return validPrefabs[RandomRange(0, validPrefabs.Count)];
+        return validPrefabs[
+            RandomRange(0, validPrefabs.Count)
+        ];
     }
 
     // ==========================================
@@ -298,40 +508,60 @@ public class RoomManager : NetworkBehaviour
     {
         if (startingRoomPrefab.GetComponent<Room>() == null)
         {
-            Debug.LogError("Starting Room nie posiada komponentu Room!");
+            Debug.LogError(
+                "Starting Room nie posiada komponentu Room!"
+            );
+
             return;
         }
 
-        GameObject initialRoom = CreatePiece(startingRoomPrefab, startingRoomIndex, "StartingRoom");
+        GameObject initialRoom = CreatePiece(
+            startingRoomPrefab,
+            startingRoomIndex,
+            "StartingRoom"
+        );
 
-        initialRoom.GetComponent<Room>().RoomIndex = startingRoomIndex;
+        initialRoom.GetComponent<Room>().RoomIndex =
+            startingRoomIndex;
 
-        roomGrid[startingRoomIndex.x, startingRoomIndex.y] = ROOM;
+        roomGrid[
+            startingRoomIndex.x,
+            startingRoomIndex.y
+        ] = ROOM;
 
         roomObjects.Add(initialRoom);
 
         roomCount = 1;
 
-        Transform spawn = initialRoom.transform.Find("PlayerSpawnPoint");
+        Transform spawn =
+            initialRoom.transform.Find("PlayerSpawnPoint");
 
         if (spawn == null)
         {
-            Debug.LogError("Starting Room nie posiada PlayerSpawnPoint!");
+            Debug.LogError(
+                "Starting Room nie posiada PlayerSpawnPoint!"
+            );
         }
         else
         {
             PlayerSpawnPoint = spawn;
         }
-        Debug.Log("Starting Room wygenerowany: " + startingRoomIndex);
+
+        Debug.Log(
+            "Starting Room wygenerowany: " +
+            startingRoomIndex
+        );
     }
 
     // ==========================================
     // AVAILABLE DIRECTIONS
     // ==========================================
 
-    private List<Vector2Int> GetAvailableDirections(Vector2Int roomIndex)
+    private List<Vector2Int> GetAvailableDirections(
+        Vector2Int roomIndex)
     {
-        List<Vector2Int> directions = new List<Vector2Int>();
+        List<Vector2Int> directions =
+            new List<Vector2Int>();
 
         Vector2Int[] possibleDirections =
         {
@@ -343,18 +573,31 @@ public class RoomManager : NetworkBehaviour
 
         foreach (Vector2Int direction in possibleDirections)
         {
-            Vector2Int corridorIndex = roomIndex + direction;
-            Vector2Int nextRoomIndex = roomIndex + direction * 2;
+            Vector2Int corridorIndex =
+                roomIndex + direction;
+
+            Vector2Int nextRoomIndex =
+                roomIndex + direction * 2;
 
             if (!IsInsideGrid(corridorIndex) ||
-            !IsInsideGrid(nextRoomIndex))
-            continue;
+                !IsInsideGrid(nextRoomIndex))
+            {
+                continue;
+            }
 
             if (!IsWithinGenerationArea(nextRoomIndex))
-            continue;
+            {
+                continue;
+            }
 
-            if (roomGrid[corridorIndex.x, corridorIndex.y] == EMPTY &&
-            roomGrid[nextRoomIndex.x, nextRoomIndex.y] == EMPTY)
+            if (roomGrid[
+                    corridorIndex.x,
+                    corridorIndex.y
+                ] == EMPTY &&
+                roomGrid[
+                    nextRoomIndex.x,
+                    nextRoomIndex.y
+                ] == EMPTY)
             {
                 directions.Add(corridorIndex);
             }
@@ -369,41 +612,56 @@ public class RoomManager : NetworkBehaviour
 
     private bool TryGenerateFromExistingRooms()
     {
-        List<GameObject> shuffledRooms = new List<GameObject>(roomObjects);
+        List<GameObject> shuffledRooms =
+            new List<GameObject>(roomObjects);
 
-        // Mieszanie kolejności pokoi.
         for (int i = 0; i < shuffledRooms.Count; i++)
         {
-            int randomIndex = RandomRange(i, shuffledRooms.Count);
+            int randomIndex =
+                RandomRange(i, shuffledRooms.Count);
 
             GameObject temp = shuffledRooms[i];
-            shuffledRooms[i] = shuffledRooms[randomIndex];
+
+            shuffledRooms[i] =
+                shuffledRooms[randomIndex];
+
             shuffledRooms[randomIndex] = temp;
         }
 
         foreach (GameObject room in shuffledRooms)
         {
-            Vector2Int roomIndex = room.GetComponent<Room>().RoomIndex;
+            Vector2Int roomIndex =
+                room.GetComponent<Room>().RoomIndex;
 
-            List<Vector2Int> directions = GetAvailableDirections(roomIndex);
+            List<Vector2Int> directions =
+                GetAvailableDirections(roomIndex);
 
-            // Mieszanie kierunków.
             for (int i = 0; i < directions.Count; i++)
             {
-                int randomIndex = RandomRange(i, directions.Count);
+                int randomIndex =
+                    RandomRange(i, directions.Count);
 
                 Vector2Int temp = directions[i];
-                directions[i] = directions[randomIndex];
+
+                directions[i] =
+                    directions[randomIndex];
+
                 directions[randomIndex] = temp;
             }
 
             foreach (Vector2Int corridorIndex in directions)
             {
                 if (roomCount >= targetRoomCount)
-                return true;
+                {
+                    return true;
+                }
 
-                if (TryGenerateRoom(corridorIndex, roomIndex))
-                return true;
+                if (TryGenerateRoom(
+                    corridorIndex,
+                    roomIndex))
+                {
+                    return true;
+                }
             }
         }
 
@@ -411,45 +669,77 @@ public class RoomManager : NetworkBehaviour
     }
 
     private bool TryGenerateRoom(
-    Vector2Int corridorIndex,
-    Vector2Int previousRoomIndex)
+        Vector2Int corridorIndex,
+        Vector2Int previousRoomIndex)
     {
-        Vector2Int direction = corridorIndex - previousRoomIndex;
+        Vector2Int direction =
+            corridorIndex - previousRoomIndex;
 
-        // Zabezpieczenie przed diagonalnymi połączeniami.
-        if (Mathf.Abs(direction.x) + Mathf.Abs(direction.y) != 1)
-        return false;
+        if (Mathf.Abs(direction.x) +
+            Mathf.Abs(direction.y) != 1)
+        {
+            return false;
+        }
 
-        Vector2Int newRoomIndex = previousRoomIndex + direction * 2;
+        Vector2Int newRoomIndex =
+            previousRoomIndex + direction * 2;
 
         if (!IsInsideGrid(corridorIndex) ||
-        !IsInsideGrid(newRoomIndex))
-        return false;
+            !IsInsideGrid(newRoomIndex))
+        {
+            return false;
+        }
 
-        if (roomGrid[corridorIndex.x, corridorIndex.y] != EMPTY ||
-        roomGrid[newRoomIndex.x, newRoomIndex.y] != EMPTY)
-        return false;
+        if (roomGrid[
+                corridorIndex.x,
+                corridorIndex.y
+            ] != EMPTY ||
+            roomGrid[
+                newRoomIndex.x,
+                newRoomIndex.y
+            ] != EMPTY)
+        {
+            return false;
+        }
 
-        GameObject corridorPrefab = direction.x != 0
-        ? horizontalCorridorPrefab
-        : verticalCorridorPrefab;
+        GameObject corridorPrefab =
+            direction.x != 0
+                ? horizontalCorridorPrefab
+                : verticalCorridorPrefab;
 
-        GameObject selectedRoomPrefab = GetRandomRoomPrefab();
+        GameObject selectedRoomPrefab =
+            GetRandomRoomPrefab();
 
-        if (corridorPrefab == null || selectedRoomPrefab == null)
-        return false;
+        if (corridorPrefab == null ||
+            selectedRoomPrefab == null)
+        {
+            return false;
+        }
 
-        // Tworzenie korytarza.
-        CreatePiece(corridorPrefab, corridorIndex, "Corridor-" + roomCount);
+        CreatePiece(
+            corridorPrefab,
+            corridorIndex,
+            "Corridor-" + roomCount
+        );
 
-        roomGrid[corridorIndex.x, corridorIndex.y] = CORRIDOR;
+        roomGrid[
+            corridorIndex.x,
+            corridorIndex.y
+        ] = CORRIDOR;
 
-        // Tworzenie pokoju.
-        GameObject newRoom = CreatePiece(selectedRoomPrefab, newRoomIndex, "Room-" + (roomCount + 1));
+        GameObject newRoom = CreatePiece(
+            selectedRoomPrefab,
+            newRoomIndex,
+            "Room-" + (roomCount + 1)
+        );
 
-        newRoom.GetComponent<Room>().RoomIndex = newRoomIndex;
+        newRoom.GetComponent<Room>().RoomIndex =
+            newRoomIndex;
 
-        roomGrid[newRoomIndex.x, newRoomIndex.y] = ROOM;
+        roomGrid[
+            newRoomIndex.x,
+            newRoomIndex.y
+        ] = ROOM;
 
         roomObjects.Add(newRoom);
 
@@ -466,7 +756,10 @@ public class RoomManager : NetworkBehaviour
     {
         if (teleportationRoomPrefab.GetComponent<Room>() == null)
         {
-            Debug.LogError("TeleportationRoom nie posiada komponentu Room!");
+            Debug.LogError(
+                "TeleportationRoom nie posiada komponentu Room!"
+            );
+
             return;
         }
 
@@ -476,10 +769,10 @@ public class RoomManager : NetworkBehaviour
         int bestDistance = -1;
         bool foundPosition = false;
 
-        // Sprawdzamy wszystkie możliwe miejsca przy istniejących pokojach.
         foreach (GameObject room in roomObjects)
         {
-            Vector2Int roomIndex = room.GetComponent<Room>().RoomIndex;
+            Vector2Int roomIndex =
+                room.GetComponent<Room>().RoomIndex;
 
             Vector2Int[] directions =
             {
@@ -491,28 +784,50 @@ public class RoomManager : NetworkBehaviour
 
             foreach (Vector2Int direction in directions)
             {
-                Vector2Int corridorIndex = roomIndex + direction;
-                Vector2Int candidateRoomIndex = roomIndex + direction * 2;
+                Vector2Int corridorIndex =
+                    roomIndex + direction;
+
+                Vector2Int candidateRoomIndex =
+                    roomIndex + direction * 2;
 
                 if (!IsInsideGrid(corridorIndex) ||
-                !IsInsideGrid(candidateRoomIndex))
-                continue;
+                    !IsInsideGrid(candidateRoomIndex))
+                {
+                    continue;
+                }
 
-                if (roomGrid[corridorIndex.x, corridorIndex.y] != EMPTY ||
-                roomGrid[candidateRoomIndex.x, candidateRoomIndex.y] != EMPTY)
-                continue;
+                if (roomGrid[
+                        corridorIndex.x,
+                        corridorIndex.y
+                    ] != EMPTY ||
+                    roomGrid[
+                        candidateRoomIndex.x,
+                        candidateRoomIndex.y
+                    ] != EMPTY)
+                {
+                    continue;
+                }
 
-                // Odległość Manhattan od Starting Room.
                 int distance =
-                Mathf.Abs(candidateRoomIndex.x - startingRoomIndex.x) +
-                Mathf.Abs(candidateRoomIndex.y - startingRoomIndex.y);
+                    Mathf.Abs(
+                        candidateRoomIndex.x -
+                        startingRoomIndex.x
+                    ) +
+                    Mathf.Abs(
+                        candidateRoomIndex.y -
+                        startingRoomIndex.y
+                    );
 
                 if (distance > bestDistance ||
-                (distance == bestDistance && dungeonRandom.NextDouble() < 0.5f))
+                    (distance == bestDistance &&
+                     dungeonRandom.NextDouble() < 0.5f))
                 {
                     bestDistance = distance;
+
                     bestCorridorIndex = corridorIndex;
+
                     bestRoomIndex = candidateRoomIndex;
+
                     foundPosition = true;
                 }
             }
@@ -520,35 +835,60 @@ public class RoomManager : NetworkBehaviour
 
         if (!foundPosition)
         {
-            Debug.LogError("Nie znaleziono miejsca na TeleportationRoom!");
+            Debug.LogError(
+                "Nie znaleziono miejsca na TeleportationRoom!"
+            );
+
             return;
         }
 
-        GameObject corridorPrefab = bestCorridorIndex.x != bestRoomIndex.x
-        ? horizontalCorridorPrefab
-        : verticalCorridorPrefab;
+        GameObject corridorPrefab =
+            bestCorridorIndex.x != bestRoomIndex.x
+                ? horizontalCorridorPrefab
+                : verticalCorridorPrefab;
 
         if (corridorPrefab == null)
         {
-            Debug.LogError("Brakuje prefabu korytarza dla TeleportationRoom!");
+            Debug.LogError(
+                "Brakuje prefabu korytarza dla TeleportationRoom!"
+            );
+
             return;
         }
 
-        CreatePiece(corridorPrefab, bestCorridorIndex, "TeleportationCorridor");
+        CreatePiece(
+            corridorPrefab,
+            bestCorridorIndex,
+            "TeleportationCorridor"
+        );
 
-        roomGrid[bestCorridorIndex.x, bestCorridorIndex.y] = CORRIDOR;
+        roomGrid[
+            bestCorridorIndex.x,
+            bestCorridorIndex.y
+        ] = CORRIDOR;
 
-        GameObject teleportRoom = CreatePiece(teleportationRoomPrefab, bestRoomIndex, "TeleportationRoom");
-        teleportRoom.GetComponent<Room>().RoomIndex = bestRoomIndex;
+        GameObject teleportRoom = CreatePiece(
+            teleportationRoomPrefab,
+            bestRoomIndex,
+            "TeleportationRoom"
+        );
 
-        roomGrid[bestRoomIndex.x, bestRoomIndex.y] = ROOM;
+        teleportRoom.GetComponent<Room>().RoomIndex =
+            bestRoomIndex;
+
+        roomGrid[
+            bestRoomIndex.x,
+            bestRoomIndex.y
+        ] = ROOM;
 
         roomObjects.Add(teleportRoom);
+
         roomCount++;
 
         Debug.Log(
-        "TeleportationRoom wygenerowany. Odległość od startu: " +
-        bestDistance
+            "TeleportationRoom wygenerowany. " +
+            "Odleglosc od startu: " +
+            bestDistance
         );
     }
 
@@ -565,62 +905,82 @@ public class RoomManager : NetworkBehaviour
             for (int y = 0; y < gridSizeY; y++)
             {
                 if (roomGrid[x, y] != ROOM)
-                continue;
-
-                // Połączenie poziome.
-                if (x + 2 < gridSizeX &&
-                roomGrid[x + 2, y] == ROOM &&
-                roomGrid[x + 1, y] == EMPTY)
                 {
-                    if (RandomRange(0f, 100f) < extraConnectionChance &&
-                    horizontalCorridorPrefab != null)
-                    {
-                        Vector2Int corridorIndex = new Vector2Int(x + 1, y);
+                    continue;
+                }
 
-                        CreatePiece(horizontalCorridorPrefab, corridorIndex, "Extra-Horizontal-Corridor");
+                // Horizontal corridor
+
+                if (x + 2 < gridSizeX &&
+                    roomGrid[x + 2, y] == ROOM &&
+                    roomGrid[x + 1, y] == EMPTY)
+                {
+                    if (RandomRange(0f, 100f)
+                            < extraConnectionChance &&
+                        horizontalCorridorPrefab != null)
+                    {
+                        Vector2Int corridorIndex =
+                            new Vector2Int(x + 1, y);
+
+                        CreatePiece(
+                            horizontalCorridorPrefab,
+                            corridorIndex,
+                            "Extra-Horizontal-Corridor"
+                        );
 
                         roomGrid[x + 1, y] = CORRIDOR;
+
                         extraConnections++;
                     }
                 }
 
-                // Połączenie pionowe.
-                if (y + 2 < gridSizeY &&
-                roomGrid[x, y + 2] == ROOM &&
-                roomGrid[x, y + 1] == EMPTY)
-                {
-                    if (RandomRange(0f, 100f) < extraConnectionChance &&
-                    verticalCorridorPrefab != null)
-                    {
-                        Vector2Int corridorIndex = new Vector2Int(x, y + 1);
+                // Vertical corridor
 
-                        CreatePiece(verticalCorridorPrefab, corridorIndex, "Extra-Vertical-Corridor");
+                if (y + 2 < gridSizeY &&
+                    roomGrid[x, y + 2] == ROOM &&
+                    roomGrid[x, y + 1] == EMPTY)
+                {
+                    if (RandomRange(0f, 100f)
+                            < extraConnectionChance &&
+                        verticalCorridorPrefab != null)
+                    {
+                        Vector2Int corridorIndex =
+                            new Vector2Int(x, y + 1);
+
+                        CreatePiece(
+                            verticalCorridorPrefab,
+                            corridorIndex,
+                            "Extra-Vertical-Corridor"
+                        );
 
                         roomGrid[x, y + 1] = CORRIDOR;
+
                         extraConnections++;
                     }
                 }
             }
         }
 
-        Debug.Log("Dodatkowe połączenia: " + extraConnections);
+        Debug.Log(
+            "Dodatkowe polaczenia: " +
+            extraConnections
+        );
     }
 
     // ==========================================
     // DOORS
     // ==========================================
 
-
-
-
-    void GenerateDoors()
+    private void GenerateDoors()
     {
         foreach (GameObject roomObject in roomObjects)
         {
             Room room = roomObject.GetComponent<Room>();
 
             if (room == null)
-            continue;
+            {
+                continue;
+            }
 
             Vector2Int roomIndex = room.RoomIndex;
 
@@ -634,18 +994,25 @@ public class RoomManager : NetworkBehaviour
 
             foreach (Vector2Int direction in directions)
             {
-                Vector2Int corridorIndex = roomIndex + direction;
+                Vector2Int corridorIndex =
+                    roomIndex + direction;
 
                 if (IsInsideGrid(corridorIndex) &&
-                roomGrid[corridorIndex.x, corridorIndex.y] == CORRIDOR)
+                    roomGrid[
+                        corridorIndex.x,
+                        corridorIndex.y
+                    ] == CORRIDOR)
                 {
-                    Debug.Log("ZNALEZIONO KORYTARZ przy pokoju: " + roomIndex);
+                    Debug.Log(
+                        "ZNALEZIONO KORYTARZ przy pokoju: " +
+                        roomIndex
+                    );
+
                     room.OpenWall(direction);
                 }
             }
         }
     }
-
 
     // ==========================================
     // FINISH GENERATION
@@ -654,9 +1021,12 @@ public class RoomManager : NetworkBehaviour
     private void FinishGeneration()
     {
         if (generationComplete)
-        return;
+        {
+            return;
+        }
 
         int normalRoomCount = roomCount;
+
         GenerateTeleportationRoom();
 
         GenerateExtraConnections();
@@ -664,19 +1034,29 @@ public class RoomManager : NetworkBehaviour
         GenerateDoors();
 
         Debug.Log(
-        "Generation complete. Zwykłe pokoje: " +
-        normalRoomCount +
-        (roomCount > normalRoomCount ? " + TeleportationRoom" : " (brak TeleportationRoom)")
+            "Generation complete. Zwykle pokoje: " +
+            normalRoomCount +
+            (roomCount > normalRoomCount
+                ? " + TeleportationRoom"
+                : " (brak TeleportationRoom)")
         );
 
         string json = JsonUtility.ToJson(layout);
-        if (System.Text.Encoding.UTF8.GetByteCount(json) > 4093)
+
+        if (System.Text.Encoding.UTF8.GetByteCount(json)
+            > 4093)
         {
-            Debug.LogError("Mapa przekracza limit danych sieciowych 4093 bajtow.");
+            Debug.LogError(
+                "Mapa przekracza limit danych sieciowych 4093 bajtow."
+            );
+
             enabled = false;
             return;
         }
-        layoutJson.Value = new Unity.Collections.FixedString4096Bytes(json);
+
+        layoutJson.Value =
+            new Unity.Collections.FixedString4096Bytes(json);
+
         generationComplete = true;
     }
 
@@ -686,19 +1066,61 @@ public class RoomManager : NetworkBehaviour
 
     private void OnDrawGizmos()
     {
-        Gizmos.color = Color.cyan;
+        Vector2Int referenceIndex = generationStarted
+            ? startingRoomIndex
+            : new Vector2Int(
+                gridSizeX / 2,
+                gridSizeY / 2
+            );
 
         for (int x = 0; x < gridSizeX; x++)
         {
             for (int y = 0; y < gridSizeY; y++)
             {
-                Vector3 position = GetPositionFromGridIndex(
-                new Vector2Int(x, y)
-                );
+                Vector2Int index =
+                    new Vector2Int(x, y);
+
+                Vector3 position =
+                    GetPositionFromGridIndex(index);
+
+                bool roomColumn =
+                    Mathf.Abs(x - referenceIndex.x) % 2 == 0;
+
+                bool roomRow =
+                    Mathf.Abs(y - referenceIndex.y) % 2 == 0;
+
+                float width = roomColumn
+                    ? roomWidth
+                    : corridorWidth;
+
+                float height = roomRow
+                    ? roomHeight
+                    : corridorHeight;
+
+                if (roomColumn && roomRow)
+                {
+                    // Room
+                    Gizmos.color = Color.cyan;
+                }
+                else if (!roomColumn && roomRow)
+                {
+                    // Horizontal corridor
+                    Gizmos.color = Color.yellow;
+                }
+                else if (roomColumn && !roomRow)
+                {
+                    // Vertical corridor
+                    Gizmos.color = Color.green;
+                }
+                else
+                {
+                    // Empty intersection
+                    Gizmos.color = Color.gray;
+                }
 
                 Gizmos.DrawWireCube(
-                position,
-                new Vector3(roomWidth, roomHeight, 0)
+                    position,
+                    new Vector3(width, height, 0f)
                 );
             }
         }

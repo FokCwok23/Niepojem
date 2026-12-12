@@ -35,6 +35,7 @@ MonoBehaviour:
   runeCombinations:
   - {fileID: 11400000, guid: 25ee0ebd44118a048b24b087eb420370, type: 2}
   - {fileID: 11400000, guid: c9a720899355dbe46806733492873971, type: 2}
+  - {fileID: 11400000, guid: 37acdc669dd590f4fad83cd78e3b05f3, type: 2}
   origins:
   - {fileID: 11400000, guid: b9d87fa5f580eb54aaeee7240dcaf73b, type: 2}
   - {fileID: 11400000, guid: a2ef28ad6d16ee64f9d314788119c7c0, type: 2}

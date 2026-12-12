@@ -13,13 +13,13 @@ public class PlayerMovement : NetworkBehaviour
     private float airControl = 0.6f;
 
     [Header("Jump")]
-    [SerializeField] private float jumpForce = 12f;
+    [SerializeField] private float jumpForce = 15f;
     [SerializeField] private float coyoteTime = 0.1f;
     [SerializeField] private float jumpBufferTime = 0.1f;
     [SerializeField, Range(0f, 1f)]
     private float jumpCutMultiplier = 0.5f;
     [SerializeField] private int extraJumps = 1;
-    [SerializeField] private float extraJumpForce = 10f;
+    [SerializeField] private float extraJumpForce = 15f;
 
     [Header("Jump Stamina Cost")]
     [SerializeField, Min(0)]

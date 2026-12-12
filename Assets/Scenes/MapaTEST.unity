@@ -361,6 +361,46 @@ PrefabInstance:
       propertyPath: m_Name
       value: RoomManager
       objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: roomWidth
+      value: 60.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: roomHeight
+      value: 28.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: corridorWidth
+      value: 16
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: corridorHeight
+      value: 16
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: startingRoomPrefab
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: 9e2c28fe59182de4cb246dc915f0f3b5, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: roomPrefabs.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: verticalCorridorPrefab
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: e0d320b3bcc26e94aa4af5d79034371d, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: horizontalCorridorPrefab
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: 3f5061482369e8d4a9f6955f537ab98a, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: 'roomPrefabs.Array.data[1]'
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: 'roomPrefabs.Array.data[2]'
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
     - target: {fileID: 6197294345033554775, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.68327516
@@ -406,7 +446,7 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 1428568414790996509, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
-      insertIndex: -1
+      insertIndex: 1
       addedObject: {fileID: 216040813}
   m_SourcePrefab: {fileID: 100100000, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
 --- !u!1 &216040812 stripped
@@ -503,7 +543,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 10.553431
+  orthographic size: 7.75
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -677,7 +717,7 @@ MonoBehaviour:
     CustomLookAtTarget: 0
   Lens:
     FieldOfView: 60
-    OrthographicSize: 10.553431
+    OrthographicSize: 7.75
     NearClipPlane: 0.3
     FarClipPlane: 1000
     Dutch: 0

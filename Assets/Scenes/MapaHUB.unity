@@ -186,7 +186,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 10.553431
+  orthographic size: 5
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -1770,7 +1770,7 @@ MonoBehaviour:
     CustomLookAtTarget: 0
   Lens:
     FieldOfView: 60
-    OrthographicSize: 10.553431
+    OrthographicSize: 5
     NearClipPlane: 0.3
     FarClipPlane: 1000
     Dutch: 0
@@ -2410,17 +2410,65 @@ PrefabInstance:
       propertyPath: InScenePlacedSourceGlobalObjectIdHash
       value: 3986519612
       objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_Size.x
+      value: 0.69992757
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_Size.y
+      value: 0.84220326
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_Offset.x
+      value: -0.0025868416
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_Offset.y
+      value: 0.0038802475
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.border.w
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.border.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.border.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.border.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 0.69
+      objectReference: {fileID: 0}
+    - target: {fileID: 5543204911459190952, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.y
+      value: 0.84
+      objectReference: {fileID: 0}
+    - target: {fileID: 6000172317566872627, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 9201972162642720366, guid: 3ff9ff5009260f5458dc75d02a9f7299, type: 3}
+    - target: {fileID: 6000172317566872627, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: m_SortingOrder
+      value: -1
+      objectReference: {fileID: 0}
     - target: {fileID: 7071899035431919424, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: m_LocalPosition.x
       value: 13.47
       objectReference: {fileID: 0}
     - target: {fileID: 7071899035431919424, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -2.52
+      value: -0.64
       objectReference: {fileID: 0}
     - target: {fileID: 7071899035431919424, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -0.85745555
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7071899035431919424, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: m_LocalRotation.w
