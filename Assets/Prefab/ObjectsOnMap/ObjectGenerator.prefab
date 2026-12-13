@@ -47,15 +47,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   objects:
   - {fileID: 3896539628905166508, guid: a10f76893aa80984e97ec796a901147e, type: 3}
-  - {fileID: 4178010805629840939, guid: f9d86518c875726448e9244728cb0119, type: 3}
-  - {fileID: 2001421035100334794, guid: 4cdb5767bacb36e43ba8be29a3d352ea, type: 3}
-  - {fileID: 8318602219062924312, guid: afd406a91f66b7a4e838fd206b2ed92b, type: 3}
   spawnChance: 97.3
   ground:
     serializedVersion: 2
     m_Bits: 8
-  checkSize: {x: 1, y: 0.3}
-  groundCheckDistance: 0.5
+  groundCheckDistance: 1
+  spawnOffset: 0.2
 --- !u!61 &3826885391014201441
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -86,7 +83,7 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0

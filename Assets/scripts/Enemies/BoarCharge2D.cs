@@ -72,6 +72,12 @@ public class BoarCharge2D : NetworkBehaviour
     [SerializeField] private float damage = 20f;
     [SerializeField] private DamageType damageType = DamageType.Physical;
 
+    [Header("Contact Damage")]
+    [Tooltip("Damage dealt when the boar simply touches a player (outside of a charge).")]
+    [SerializeField] private float contactDamage = 10f;
+    [Tooltip("Seconds between contact hits on the same player.")]
+    [SerializeField] private float contactDamageInterval = 1f;
+
     [Header("Optional")]
     [Tooltip("Animator bool parameters (set on every client): IsWalking, IsAggro, IsWindingUp, IsCharging, IsStunned.")]
     [SerializeField] private Animator animator;
@@ -112,6 +118,8 @@ public class BoarCharge2D : NetworkBehaviour
     private float stuckTimer;
     private float stuckCheckX;
     private Vector2 lastShakeOffset;
+    private readonly System.Collections.Generic.Dictionary<int, float> nextContactHitTime =
+        new System.Collections.Generic.Dictionary<int, float>();
 
     private void Awake()
     {
@@ -472,8 +480,34 @@ public class BoarCharge2D : NetworkBehaviour
             EnterRecover(recoverTime);
     }
 
+    private void OnCollisionStay2D(Collision2D col)
+    {
+        TryContactDamage(col.collider);
+    }
+
+    // Simple contact damage: any touch with a player hurts (with a per-player cooldown).
+    private void TryContactDamage(Collider2D other)
+    {
+        if (!IsServer || !IsSpawned) return;
+        if (state == State.Charge) return;          // the charge has its own hit logic
+        if (!other.CompareTag("Player")) return;
+
+        int key = other.transform.root.GetInstanceID();
+        if (nextContactHitTime.TryGetValue(key, out float next) && Time.time < next)
+            return;
+
+        nextContactHitTime[key] = Time.time + contactDamageInterval;
+
+        IDamageable damageable = other.GetComponentInParent<IDamageable>();
+        if (damageable == null) return;
+
+        damageable.TakeDamage(new DamageInfo(contactDamage, damageType));
+    }
+
     private void OnCollisionEnter2D(Collision2D col)
     {
+        TryContactDamage(col.collider);
+
         if (!IsServer || state != State.Charge) return;
 
         // Ignore the ground (all contact normals pointing up)
@@ -507,6 +541,12 @@ public class BoarCharge2D : NetworkBehaviour
 
         // If DamageInfo takes an int, change to: new DamageInfo((int)damage, damageType)
         damageable.TakeDamage(new DamageInfo(damage, damageType));
+    }
+
+    // Works too if the boar's collider is a trigger
+    private void OnTriggerStay2D(Collider2D other)
+    {
+        TryContactDamage(other);
     }
 
     // ---------- STUN / RECOVER ----------

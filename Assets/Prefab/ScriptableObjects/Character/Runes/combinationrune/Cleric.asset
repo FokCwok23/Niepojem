@@ -10,10 +10,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6690d3fa225392142acc1f43c3997ff6, type: 3}
-  m_Name: x
+  m_Name: Cleric
   m_EditorClassIdentifier: 
-  firstRune: {fileID: 11400000, guid: d4c2391cfe6478e4686ec868fc495200, type: 2}
-  secondRune: {fileID: 11400000, guid: a33a3b36e3636004cbf2d799bc1079de, type: 2}
-  className: x
-  description: 
+  firstRune: {fileID: 11400000, guid: 3b036bd9ab4cbe64da7c9b80edd99cab, type: 2}
+  secondRune: {fileID: 11400000, guid: d184d7a11f85de04599370f51f671166, type: 2}
+  className: Cleric
+  description: XDD
   icon: {fileID: 0}

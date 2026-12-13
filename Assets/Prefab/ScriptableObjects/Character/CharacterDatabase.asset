@@ -32,10 +32,23 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d4c2391cfe6478e4686ec868fc495200, type: 2}
   - {fileID: 11400000, guid: 3b036bd9ab4cbe64da7c9b80edd99cab, type: 2}
   - {fileID: 11400000, guid: 774d9cf76bec2094b836b380c7d03ed5, type: 2}
+  - {fileID: 11400000, guid: d184d7a11f85de04599370f51f671166, type: 2}
   runeCombinations:
   - {fileID: 11400000, guid: 25ee0ebd44118a048b24b087eb420370, type: 2}
   - {fileID: 11400000, guid: c9a720899355dbe46806733492873971, type: 2}
   - {fileID: 11400000, guid: 37acdc669dd590f4fad83cd78e3b05f3, type: 2}
+  - {fileID: 11400000, guid: 6854cfc2079fec644b642ec46088f03c, type: 2}
+  - {fileID: 11400000, guid: 5755d24feb9b9eb418c578d52d57cafb, type: 2}
+  - {fileID: 11400000, guid: 06ad8bab0abd56c4f90f67badb9b53ec, type: 2}
+  - {fileID: 11400000, guid: eabb9e996dde4844d8d43be190f1e139, type: 2}
+  - {fileID: 11400000, guid: 40e9c2bf9beb87e4f8c4416060069187, type: 2}
+  - {fileID: 11400000, guid: 340fa0e08123c9246b5944d22fb1268f, type: 2}
+  - {fileID: 11400000, guid: 005ba1c93a72de24895e892d81ed2334, type: 2}
+  - {fileID: 11400000, guid: 562551a206e8afb4ca6f40a2945fe89e, type: 2}
+  - {fileID: 11400000, guid: cfed93deb822053469c5fbf714ec4b2a, type: 2}
+  - {fileID: 11400000, guid: 92dce746734f776488e07a6de0783337, type: 2}
+  - {fileID: 11400000, guid: f5345095f6b88754c8471a66fddeb2e9, type: 2}
+  - {fileID: 11400000, guid: 10971169bdb37da47aa5cc6fc27cae11, type: 2}
   origins:
   - {fileID: 11400000, guid: b9d87fa5f580eb54aaeee7240dcaf73b, type: 2}
   - {fileID: 11400000, guid: a2ef28ad6d16ee64f9d314788119c7c0, type: 2}

@@ -14444,8 +14444,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15c8f49b68fc780478b7e118ea0340aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  hubScene: FokTest
-  port: 7777
+  hubScene: MapaHUB
+  port: 7778
 --- !u!114 &1734196396
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14458,8 +14458,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15c8f49b68fc780478b7e118ea0340aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  hubScene: FokTest
-  port: 7777
+  hubScene: MapaHUB
+  port: 7778
 --- !u!1 &1739740070
 GameObject:
   m_ObjectHideFlags: 0

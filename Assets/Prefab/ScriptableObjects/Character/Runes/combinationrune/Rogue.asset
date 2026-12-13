@@ -10,10 +10,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6690d3fa225392142acc1f43c3997ff6, type: 3}
-  m_Name: Z
+  m_Name: Rogue
   m_EditorClassIdentifier: 
   firstRune: {fileID: 11400000, guid: a33a3b36e3636004cbf2d799bc1079de, type: 2}
   secondRune: {fileID: 11400000, guid: bfd4f5c80fc58134181427a90f705e1a, type: 2}
-  className: Whatever
+  className: Rogue
   description: XDD
   icon: {fileID: 0}

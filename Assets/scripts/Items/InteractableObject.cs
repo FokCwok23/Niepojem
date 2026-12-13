@@ -10,11 +10,18 @@ public class InteractableObject : NetworkBehaviour
     private float destroyDelay = 3f;
 
     private bool isInteracting = false;
+    private BreakableLoot breakableLoot;
+
+    private void Awake()
+    {
+        breakableLoot = GetComponent<BreakableLoot>();
+    }
 
     private void OnMouseDown()
     {
         if (PauseMenu.IsPaused)
-    return;
+            return;
+
         if (!IsSpawned || !IsClient)
             return;
 
@@ -39,6 +46,10 @@ public class InteractableObject : NetworkBehaviour
         Debug.Log("Gracz " + clientId +
                   " kliknal obiekt: " + gameObject.name);
 
+        // Particle startują od razu i grają przez cały czas niszczenia.
+        if (breakableLoot != null)
+            breakableLoot.StartBreaking();
+
         StartCoroutine(DestroyAfterDelay());
     }
 
@@ -48,6 +59,10 @@ public class InteractableObject : NetworkBehaviour
 
         if (IsServer && NetworkObject.IsSpawned)
         {
+            // Drop itemu na końcu niszczenia.
+            if (breakableLoot != null)
+                breakableLoot.FinishBreaking();
+
             NetworkObject.Despawn(true);
         }
     }

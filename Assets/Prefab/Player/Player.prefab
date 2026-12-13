@@ -812,7 +812,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
-  moveSpeed: 8
+  moveSpeed: 10
   acceleration: 70
   deceleration: 90
   airControl: 0.6
