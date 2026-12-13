@@ -627,6 +627,7 @@ GameObject:
   - component: {fileID: 7147714333933911865}
   - component: {fileID: 6194279139011521384}
   - component: {fileID: 4229272046557094263}
+  - component: {fileID: 4704668314678102}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -697,12 +698,12 @@ SpriteRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
-  m_Sprite: {fileID: -4398183398628465896, guid: 6694df54901735e41ac2e6b17ca60abb, type: 3}
+  m_Sprite: {fileID: 4771544, guid: 6694df54901735e41ac2e6b17ca60abb, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 0.16, y: 0.16}
+  m_Size: {x: 0.09, y: 0.18}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -769,8 +770,8 @@ CapsuleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: -0.07131267}
-  m_Size: {x: 0.12, y: 0.17083582}
+  m_Offset: {x: 0, y: -0.0020263672}
+  m_Size: {x: 0.12, y: 0.16762856}
   m_Direction: 0
 --- !u!114 &3554378435647446415
 MonoBehaviour:
@@ -2361,6 +2362,30 @@ MonoBehaviour:
   leggingsRenderer: {fileID: 2911926520825741375}
   weaponRenderer: {fileID: 3243140369155654472}
   followBodyFlip: 1
+--- !u!114 &4704668314678102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5be9b114fcfe1f4b985625d7bc67e87, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  database: {fileID: 11400000, guid: f7740e9387cddbb4ba256c505357ad1a, type: 2}
+  spriteRenderer: {fileID: 3578329613474966061}
+  defaultSprite: {fileID: 0}
+  animator: {fileID: 9147136018658144324}
+  baseController: {fileID: 9100000, guid: e386c6a85e4e0754ba0636ca67d7c71e, type: 2}
+  raceAnimations:
+  - race: {fileID: 11400000, guid: 91b0897ccbd708f45b5043e982b86a3a, type: 2}
+    controller: {fileID: 22100000, guid: 227bfa800bf70754e826b2501106dede, type: 2}
+  - race: {fileID: 11400000, guid: afb66fa5a13ee5543a234744b1642a95, type: 2}
+    controller: {fileID: 22100000, guid: 36b87edd42d9b6e4d857c512b6750ca8, type: 2}
+  - race: {fileID: 11400000, guid: f72d6fa4e85a04a40898c0eebc4c8484, type: 2}
+    controller: {fileID: 22100000, guid: 0902053b46882e14c9fd09482666426c, type: 2}
 --- !u!1 &6837244014075259901
 GameObject:
   m_ObjectHideFlags: 0

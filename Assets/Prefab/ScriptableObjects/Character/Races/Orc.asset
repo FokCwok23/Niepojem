@@ -14,12 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   raceId: orc
   raceName: Orc
+  modelPrefab: {fileID: 0}
   description: "test\t"
   icon: {fileID: 0}
-  bodySprite: {fileID: 0}
+  bodySprite: {fileID: 1610393258, guid: 4baf9713b315d8a479353c76bb20de8c, type: 3}
+  bodyFrames: []
   statBonuses:
-    strength: 20
-    dexterity: 2
-    intelligence: 2
-    vitality: 2
-    luck: 2
+    strength: 3
+    dexterity: 0
+    intelligence: 0
+    vitality: 1
+    luck: 0

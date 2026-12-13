@@ -159,6 +159,9 @@ public class PlayerCharacter : NetworkBehaviour
                 CharacterTransferTimeout;
         }
 
+        RaceId.OnValueChanged += OnRaceIdChanged;
+        OnRaceIdChanged(default, RaceId.Value);
+
         if (!IsOwner)
             return;
 
@@ -382,6 +385,7 @@ bool inventoryChanged =
 
     public override void OnNetworkDespawn()
     {
+        RaceId.OnValueChanged -= OnRaceIdChanged;
         HandleDownedExit();
         if (playerStats != null)
         {
@@ -402,6 +406,16 @@ bool inventoryChanged =
         serverCharacter = null;
 
         base.OnNetworkDespawn();
+    }
+
+    private void OnRaceIdChanged(FixedString64Bytes previous, FixedString64Bytes current)
+    {
+        string raceId = current.ToString();
+        if (string.IsNullOrEmpty(raceId))
+            return;
+
+        if (TryGetComponent<PlayerRaceSprite>(out var raceSprite))
+            raceSprite.ApplyCharacter(new CharacterData { raceId = raceId });
     }
 
     // ==============================

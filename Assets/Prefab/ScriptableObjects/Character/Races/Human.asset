@@ -14,12 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   raceId: human
   raceName: Human
+  modelPrefab: {fileID: 0}
   description: "test\t"
   icon: {fileID: 0}
-  bodySprite: {fileID: 0}
+  bodySprite: {fileID: 4771544, guid: 6694df54901735e41ac2e6b17ca60abb, type: 3}
+  bodyFrames: []
   statBonuses:
-    strength: 2
-    dexterity: 2
-    intelligence: 2
-    vitality: 2
-    luck: 2
+    strength: 1
+    dexterity: 1
+    intelligence: 1
+    vitality: 1
+    luck: 1

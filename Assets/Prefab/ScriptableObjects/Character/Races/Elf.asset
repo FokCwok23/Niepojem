@@ -14,12 +14,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   raceId: elf
   raceName: Elf
+  modelPrefab: {fileID: 0}
   description: "test\t"
   icon: {fileID: 0}
-  bodySprite: {fileID: 0}
+  bodySprite: {fileID: -2072259095, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  bodyFrames:
+  - {fileID: -2072259095, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: 1039729275, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: 1996405583, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: -1176852340, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: 120412640, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: -2034778970, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+  - {fileID: 1417778463, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
   statBonuses:
-    strength: 2
-    dexterity: 2
-    intelligence: 2
-    vitality: 2
-    luck: 2
+    strength: 0
+    dexterity: 3
+    intelligence: 0
+    vitality: 0
+    luck: 1

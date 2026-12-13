@@ -12,14 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4047760d23129c04a991eb32bd33d889, type: 3}
   m_Name: dwarf
   m_EditorClassIdentifier: 
-  raceId: human
-  raceName: Human
+  raceId: dwarf
+  raceName: Dwarf
+  modelPrefab: {fileID: 0}
   description: "test\t"
   icon: {fileID: 0}
-  bodySprite: {fileID: 0}
+  bodySprite: {fileID: 8056063132577222124, guid: 21b02dc65ab7bf046ba1b45c7d369c6f, type: 3}
+  bodyFrames: []
   statBonuses:
     strength: 2
-    dexterity: 2
-    intelligence: 2
+    dexterity: 0
+    intelligence: 0
     vitality: 2
-    luck: 2
+    luck: 0
