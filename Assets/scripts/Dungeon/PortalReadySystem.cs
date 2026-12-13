@@ -3,6 +3,9 @@ using UnityEngine;
 using Unity.Netcode;
 using UnityEngine.InputSystem;
 using TMPro;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 [RequireComponent(typeof(NetworkObject))]
 public class PortalReadySystem : NetworkBehaviour
@@ -401,4 +404,13 @@ public class PortalReadySystem : NetworkBehaviour
             readyText.color = Color.white;
         }
     }
+
+    #if UNITY_EDITOR
+    private void OnDrawGizmosSelected()
+    {
+        // Matches Vector2.Distance on the 2D XY plane
+        Handles.color = IsLocked != null && IsLocked.Value ? Color.red : Color.green;
+        Handles.DrawWireDisc(transform.position, Vector3.forward, interactionRange);
+    }
+#endif
 }

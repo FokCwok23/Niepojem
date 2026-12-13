@@ -1,6 +1,8 @@
-using UnityEngine;
-using Unity.Netcode;
+using System.Collections.Generic;
+using System.Text;
 using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
 
 public class WorldItem : NetworkBehaviour
 {
@@ -8,6 +10,15 @@ public class WorldItem : NetworkBehaviour
     [SerializeField] private ItemDatabase database;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Sprite fallbackSprite;
+    [SerializeField] private WorldItemVisual visualBobber;
+
+    [Header("Magnet Movement")]
+    [SerializeField] private bool enableMagnet = true;
+    [SerializeField, Min(0f)] private float magnetRadius = 3.5f;
+    [SerializeField, Min(0f)] private float magnetSpeed = 3f;
+    [SerializeField, Min(0f)] private float stopDistance = 0.25f;
+    [SerializeField] private string playerTag = "Player";
+    [SerializeField] private bool debugMagnet = true;
 
     public NetworkVariable<FixedString128Bytes> ItemId = new();
     public NetworkVariable<int> Amount = new();
@@ -16,8 +27,6 @@ public class WorldItem : NetworkBehaviour
 
     private WorldItemData worldItemData;
 
-    // Pickup protection - server only
-
     private bool hasPickupProtection;
     private ulong protectedClientId;
     private float protectionEndTime;
@@ -25,72 +34,41 @@ public class WorldItem : NetworkBehaviour
     private bool pickupInProgress;
     private ulong pickupClientId;
 
+    private readonly List<Collider2D> nearbyColliders = new(16);
+    private float nextMagnetLogTime;
+
     public bool IsReservedBy(ulong clientId) =>
         IsServer && IsSpawned && pickupInProgress && pickupClientId == clientId;
-
-    // ==============================
-    // INITIALIZATION
-    // ==============================
 
     public bool Initialize(ItemStack stack)
     {
         if (IsSpawned)
             return false;
 
-        WorldItemData data =
-            new WorldItemData(stack);
+        WorldItemData data = new WorldItemData(stack);
 
         if (!data.IsValid(database))
             return false;
 
-        if (System.Text.Encoding.UTF8.GetByteCount(
-            stack.item.itemId) > 125)
+        if (Encoding.UTF8.GetByteCount(stack.item.itemId) > 125)
             return false;
 
-        // Create independent world item data.
-
-        ItemInstance clonedItem = new ItemInstance
-        {
-            instanceId = stack.item.instanceId,
-            itemId = stack.item.itemId,
-            rarity = stack.item.rarity,
-            upgradeLevel = stack.item.upgradeLevel
-        };
-
-        ItemStack clonedStack = new ItemStack(
-            clonedItem,
-            stack.amount
-        );
-
-        worldItemData =
-            new WorldItemData(clonedStack);
-
+        worldItemData = new WorldItemData(CloneStack(stack));
         return true;
     }
 
-    // ==============================
-    // PICKUP PROTECTION
-    // ==============================
-
-    public void SetPickupProtection(
-        ulong clientId,
-        float duration)
+    public void SetPickupProtection(ulong clientId, float duration)
     {
         if (IsSpawned)
             return;
 
-        NetworkManager manager =
-            NetworkManager.Singleton;
-
+        NetworkManager manager = NetworkManager.Singleton;
         if (manager == null || !manager.IsServer)
             return;
 
         hasPickupProtection = duration > 0f;
-
         protectedClientId = clientId;
-
-        protectionEndTime =
-            Time.unscaledTime + Mathf.Max(0f, duration);
+        protectionEndTime = Time.unscaledTime + Mathf.Max(0f, duration);
     }
 
     public bool CanBePickedUpBy(ulong clientId)
@@ -101,7 +79,9 @@ public class WorldItem : NetworkBehaviour
             worldItemData == null ||
             worldItemData.stack == null ||
             worldItemData.stack.amount <= 0)
+        {
             return false;
+        }
 
         if (!hasPickupProtection)
             return true;
@@ -122,21 +102,14 @@ public class WorldItem : NetworkBehaviour
 
         pickupClientId = clientId;
         pickupInProgress = true;
-
         return true;
     }
 
     public void CancelPickup()
     {
-        if (!IsServer)
-            return;
-
-        pickupInProgress = false;
+        if (IsServer)
+            pickupInProgress = false;
     }
-
-    // ==============================
-    // COMPLETE PICKUP
-    // ==============================
 
     public bool CompletePickup(int pickedAmount)
     {
@@ -145,41 +118,222 @@ public class WorldItem : NetworkBehaviour
             !pickupInProgress ||
             worldItemData == null ||
             worldItemData.stack == null)
+        {
             return false;
+        }
 
         ItemStack stack = worldItemData.stack;
 
-        if (pickedAmount <= 0 ||
-            pickedAmount > stack.amount)
+        if (pickedAmount <= 0 || pickedAmount > stack.amount)
             return false;
 
-        // Remove picked items from the world stack.
-
         stack.amount -= pickedAmount;
-
-        // Entire stack was picked up.
 
         if (stack.amount == 0)
         {
             Amount.Value = 0;
-
             NetworkObject.Despawn(true);
-
             return true;
         }
 
-        // Partial pickup - synchronize remaining amount.
-
         Amount.Value = stack.amount;
-
         pickupInProgress = false;
-
         return true;
     }
 
-    // ==============================
-    // NETWORK SPAWN
-    // ==============================
+    private void LateUpdate()
+    {
+        if (!IsSpawned || !IsServer)
+        {
+            SetMagnetVisualState(false);
+
+            if (!IsSpawned &&
+                NetworkManager.Singleton != null &&
+                NetworkManager.Singleton.IsServer)
+            {
+                LogMagnet("Obiekt na hoście ma IsSpawned == false.");
+            }
+
+            return;
+        }
+
+        if (!enableMagnet || magnetRadius <= 0f || magnetSpeed <= 0f)
+        {
+            SetMagnetVisualState(false);
+            LogMagnet("Sprawdź Enable Magnet, Magnet Radius i Magnet Speed w Inspectorze.");
+            return;
+        }
+
+        if (pickupInProgress)
+        {
+            SetMagnetVisualState(false);
+            LogMagnet("Podnoszenie jest w toku. Sprawdź CompletePickup() lub CancelPickup().");
+            return;
+        }
+
+        if (worldItemData == null ||
+            worldItemData.stack == null ||
+            worldItemData.stack.amount <= 0)
+        {
+            SetMagnetVisualState(false);
+            LogMagnet("Brak danych itemu na hoście. Sprawdź wynik Initialize(stack) przed Spawn().");
+            return;
+        }
+
+        Vector3 currentPosition = transform.position;
+        Transform target = FindClosestEligiblePlayer(
+            currentPosition,
+            out bool blockedByProtection
+        );
+
+        if (target == null)
+        {
+            SetMagnetVisualState(false);
+
+            LogMagnet(blockedByProtection
+                ? "Gracz jest w zasięgu, ale blokuje go ochrona podnoszenia."
+                : "Brak gracza w zasięgu. Sprawdź PlayerObject, tag Player i promień magnesu.");
+
+            return;
+        }
+
+        Vector3 targetPosition = target.position;
+        targetPosition.z = currentPosition.z;
+
+        float distance = Vector3.Distance(currentPosition, targetPosition);
+        float remainingDistance = distance - stopDistance;
+
+        if (remainingDistance <= 0.001f)
+        {
+            SetMagnetVisualState(false);
+
+            if (ShouldLogMagnet)
+                LogMagnet($"Osiągnięto Stop Distance. Odległość: {distance:F2}.");
+
+            return;
+        }
+
+        SetMagnetVisualState(true);
+
+        float movement = Mathf.Min(magnetSpeed * Time.deltaTime, remainingDistance);
+        transform.position = Vector3.MoveTowards(currentPosition, targetPosition, movement);
+
+        if (ShouldLogMagnet)
+        {
+            LogMagnet(
+                $"Cel: {target.name}, odległość: {distance:F2}, " +
+                $"pozycja: {currentPosition.ToString("F3")} → {transform.position.ToString("F3")}."
+            );
+        }
+    }
+
+    private Transform FindClosestEligiblePlayer(
+        Vector2 itemPosition,
+        out bool blockedByProtection)
+    {
+        Transform closestPlayer = null;
+        float closestSqrDistance = magnetRadius * magnetRadius;
+        blockedByProtection = false;
+
+        foreach (var client in NetworkManager.ConnectedClients.Values)
+        {
+            ConsiderMagnetTarget(
+                client.PlayerObject,
+                itemPosition,
+                ref closestPlayer,
+                ref closestSqrDistance,
+                ref blockedByProtection
+            );
+        }
+
+        ContactFilter2D filter = new ContactFilter2D().NoFilter();
+        int hitCount = Physics2D.OverlapCircle(
+            itemPosition,
+            magnetRadius,
+            filter,
+            nearbyColliders
+        );
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider2D hit = nearbyColliders[i];
+            NetworkObject player = hit.GetComponentInParent<NetworkObject>();
+
+            if (player == null || player == NetworkObject)
+                continue;
+
+            if (!player.IsPlayerObject && !HasPlayerTag(hit.transform, player.transform))
+                continue;
+
+            ConsiderMagnetTarget(
+                player,
+                itemPosition,
+                ref closestPlayer,
+                ref closestSqrDistance,
+                ref blockedByProtection
+            );
+        }
+
+        return closestPlayer;
+    }
+
+    private void ConsiderMagnetTarget(
+        NetworkObject player,
+        Vector2 itemPosition,
+        ref Transform closestPlayer,
+        ref float closestSqrDistance,
+        ref bool blockedByProtection)
+    {
+        if (player == null || !player.IsSpawned)
+            return;
+
+        Vector2 playerPosition = player.transform.position;
+        float sqrDistance = (playerPosition - itemPosition).sqrMagnitude;
+
+        if (sqrDistance > closestSqrDistance)
+            return;
+
+        if (!CanBePickedUpBy(player.OwnerClientId))
+        {
+            blockedByProtection = true;
+            return;
+        }
+
+        closestPlayer = player.transform;
+        closestSqrDistance = sqrDistance;
+    }
+
+    private bool HasPlayerTag(Transform colliderTransform, Transform playerRoot)
+    {
+        for (Transform current = colliderTransform; current != null; current = current.parent)
+        {
+            if (current.tag == playerTag)
+                return true;
+
+            if (current == playerRoot)
+                break;
+        }
+
+        return false;
+    }
+
+    private void SetMagnetVisualState(bool active)
+    {
+        if (visualBobber != null && visualBobber.IsMagnetActive != active)
+            visualBobber.IsMagnetActive = active;
+    }
+
+    private bool ShouldLogMagnet =>
+        debugMagnet && Time.unscaledTime >= nextMagnetLogTime;
+
+    private void LogMagnet(string message)
+    {
+        if (!ShouldLogMagnet)
+            return;
+
+        nextMagnetLogTime = Time.unscaledTime + 1f;
+        Debug.Log($"[WorldItem Magnet] {name}: {message}", this);
+    }
 
     public override void OnNetworkSpawn()
     {
@@ -189,16 +343,10 @@ public class WorldItem : NetworkBehaviour
         {
             ItemStack stack = worldItemData.stack;
 
-            ItemId.Value = new FixedString128Bytes(
-                stack.item.itemId
-            );
-
+            ItemId.Value = new FixedString128Bytes(stack.item.itemId);
             Amount.Value = stack.amount;
-
             Rarity.Value = (int)stack.item.rarity;
-
-            UpgradeLevel.Value =
-                stack.item.upgradeLevel;
+            UpgradeLevel.Value = stack.item.upgradeLevel;
         }
 
         RefreshVisual();
@@ -211,86 +359,80 @@ public class WorldItem : NetworkBehaviour
         pickupInProgress = false;
         hasPickupProtection = false;
 
+        SetMagnetVisualState(false);
         base.OnNetworkDespawn();
     }
 
-    private void OnItemChanged(
-        FixedString128Bytes previous,
-        FixedString128Bytes current)
+    private void OnItemChanged(FixedString128Bytes previous, FixedString128Bytes current)
     {
         RefreshVisual();
     }
 
-    // ==============================
-    // VISUAL
-    // ==============================
-
     private void RefreshVisual()
     {
         if (spriteRenderer == null)
-        {
-            spriteRenderer =
-                GetComponentInChildren<SpriteRenderer>(true);
-        }
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
 
         if (spriteRenderer == null)
         {
-            Debug.LogError(
-                "[WorldItem] Missing SpriteRenderer!"
-            );
-
+            Debug.LogError("[WorldItem] Missing SpriteRenderer!", this);
             return;
         }
 
         if (database == null)
         {
-            Debug.LogError(
-                "[WorldItem] Missing ItemDatabase!"
-            );
-
+            Debug.LogError("[WorldItem] Missing ItemDatabase!", this);
             return;
         }
 
-        ItemData data = database.GetItem(
-            ItemId.Value.ToString()
-        );
+        ItemData data = database.GetItem(ItemId.Value.ToString());
 
-        spriteRenderer.sprite =
-            data != null && data.icon != null
-                ? data.icon
-                : fallbackSprite;
+        spriteRenderer.sprite = data != null && data.icon != null
+            ? data.icon
+            : fallbackSprite;
 
         spriteRenderer.enabled = true;
     }
 
-    // ==============================
-    // ITEM DATA
-    // ==============================
-
     public ItemStack GetStack()
-{
-    if (!IsServer ||
-        !IsSpawned ||
-        worldItemData == null ||
-        worldItemData.stack == null)
-        return null;
-
-    ItemStack source = worldItemData.stack;
-
-    if (!source.IsValid(database))
-        return null;
-
-    ItemInstance clonedItem = new ItemInstance
     {
-        instanceId = source.item.instanceId,
-        itemId = source.item.itemId,
-        rarity = source.item.rarity,
-        upgradeLevel = source.item.upgradeLevel
-    };
+        if (!IsServer ||
+            !IsSpawned ||
+            worldItemData == null ||
+            worldItemData.stack == null)
+        {
+            return null;
+        }
 
-    return new ItemStack(
-        clonedItem,
-        source.amount
-    );
-}
+        ItemStack source = worldItemData.stack;
+
+        if (!source.IsValid(database))
+            return null;
+
+        return CloneStack(source);
+    }
+
+    private static ItemStack CloneStack(ItemStack source)
+    {
+        ItemInstance clonedItem = new ItemInstance
+        {
+            instanceId = source.item.instanceId,
+            itemId = source.item.itemId,
+            rarity = source.item.rarity,
+            upgradeLevel = source.item.upgradeLevel
+        };
+
+        return new ItemStack(clonedItem, source.amount);
+    }
+
+#if UNITY_EDITOR
+    private void OnDrawGizmosSelected()
+    {
+        if (!enableMagnet)
+            return;
+
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(transform.position, magnetRadius);
+    }
+#endif
 }

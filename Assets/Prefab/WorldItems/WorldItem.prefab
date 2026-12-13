@@ -204,8 +204,12 @@ MonoBehaviour:
   database: {fileID: 11400000, guid: 79762e7cec6c04848bfda8b22f762633, type: 2}
   spriteRenderer: {fileID: 117063443215477915}
   fallbackSprite: {fileID: 0}
-  sortingLayerName: Default
-  sortingOrder: 10
+  visualBobber: {fileID: -3570720154894740198}
+  enableMagnet: 1
+  magnetRadius: 3.5
+  magnetSpeed: 3
+  stopDistance: 0
+  playerTag: Player
   ItemId:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
@@ -375,6 +379,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   floatHeight: 0.15
   floatSpeed: 2
+  returnSpeed: 10
 --- !u!114 &7934279660273860702
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -382,7 +387,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4148557789933955856}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
   m_Name: 

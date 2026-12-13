@@ -79,7 +79,7 @@ public class BoarCharge2D : NetworkBehaviour
     [SerializeField] private float contactDamageInterval = 1f;
 
     [Header("Optional")]
-    [Tooltip("Animator bool parameters (set on every client): IsWalking, IsAggro, IsWindingUp, IsCharging, IsStunned.")]
+    [Tooltip("Animator bool parameters (set on every client): IsWalking, IsWindingUp, IsCharging, IsStunned.")]
     [SerializeField] private Animator animator;
 
     // Synced to clients (server writes, everyone reads)
@@ -88,10 +88,8 @@ public class BoarCharge2D : NetworkBehaviour
     private readonly NetworkVariable<bool> isCharging = new NetworkVariable<bool>(false);
     private readonly NetworkVariable<bool> isStunned = new NetworkVariable<bool>(false);
     // True while the boar is hunting a target: from the start of Windup until the dash ends
-    private readonly NetworkVariable<bool> isAggro = new NetworkVariable<bool>(false);
     private readonly NetworkVariable<bool> isWalking = new NetworkVariable<bool>(false);
 
-    public bool IsAggro => isAggro.Value;
     public bool IsCharging => isCharging.Value;
 
     private Rigidbody2D rb;
@@ -187,7 +185,6 @@ public class BoarCharge2D : NetworkBehaviour
     {
         if (animator != null)
         {
-            animator.SetBool("IsAggro", isAggro.Value);
             animator.SetBool("IsWindingUp", isWindingUp.Value);
             animator.SetBool("IsCharging", isCharging.Value);
             animator.SetBool("IsWalking", isWalking.Value);
@@ -422,7 +419,6 @@ public class BoarCharge2D : NetworkBehaviour
         state = State.Windup;
         timer = windupTime + Random.Range(-windupRandomness, windupRandomness);
         isWindingUp.Value = true;
-        isAggro.Value = true;
         isWalking.Value = false;
         rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
         FaceTowards(target.position);
@@ -434,7 +430,6 @@ public class BoarCharge2D : NetworkBehaviour
         if (target == null)
         {
             isWindingUp.Value = false;
-            isAggro.Value = false;
             state = State.Idle;
             return;
         }
@@ -556,7 +551,6 @@ public class BoarCharge2D : NetworkBehaviour
         timer = stunTime;
         rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
         isCharging.Value = false;
-        isAggro.Value = false;
         isStunned.Value = true;
     }
 
@@ -566,7 +560,6 @@ public class BoarCharge2D : NetworkBehaviour
         timer = time;
         cooldownTimer = chargeCooldown;
         isCharging.Value = false;
-        isAggro.Value = false;
     }
 
     private void UpdateRest()
