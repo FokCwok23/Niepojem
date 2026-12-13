@@ -14,6 +14,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/MapaTEST.unity
     guid: b1426e82ddab95340aaca5f2add81847
+  - enabled: 1
+    path: Assets/Scenes/FokTest.unity
+    guid: 31ed2e80189b7914ea39db6feab49994
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   m_UseUCBPForAssetBundles: 0
