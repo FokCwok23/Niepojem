@@ -166,7 +166,7 @@ public class SessionManager : MonoBehaviour
     // HUB VALIDATION
     // ==============================
 
-    private bool CanAttemptHubSave()
+    private bool CanAttemptExitSave()
     {
         if (manager == null ||
             !manager.IsListening ||
@@ -174,26 +174,13 @@ public class SessionManager : MonoBehaviour
             manager.ShutdownInProgress)
             return false;
 
-        if (SceneManager.GetActiveScene().name !=
-            "MapaHUB")
-            return false;
-
-        if (DungeonPortal.EntryInProgress ||
-            HubReturnPortal.ReturnInProgress)
-            return false;
-
-        CharacterData character =
-            GameSession.SelectedCharacter;
-
-        if (character == null ||
-            character.isPermanentlyDead ||
-            character.isInDungeon)
-            return false;
-
-        if (CharacterSaveSystem.IsDungeonLocked(
-            character.characterId))
-            return false;
-
+        string scene = SceneManager.GetActiveScene().name;
+        if (scene != "MapaHUB" && scene != "MapaTEST") return false;
+        if (DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress) return false;
+        // Host must prepare other players even if its own character is downed.
+        if (manager.IsHost) return true;
+        var character = GameSession.SelectedCharacter;
+        if (character == null || character.isPermanentlyDead) return false;
         return true;
     }
 
@@ -203,7 +190,7 @@ public class SessionManager : MonoBehaviour
 
     private IEnumerator SaveBeforeLeaving()
     {
-        if (!CanAttemptHubSave())
+        if (!CanAttemptExitSave())
         {
             Debug.Log(
                 "[SessionManager] Safe exit save skipped."
@@ -390,6 +377,12 @@ public class SessionManager : MonoBehaviour
 
     private IEnumerator ReturnToMenu(bool attemptSave)
     {
+        if (manager != null)
+        {
+            var player = manager.LocalClient?.PlayerObject;
+            if (player != null)
+                player.GetComponent<PlayerCharacter>()?.HandleDownedExit();
+        }
         if (attemptSave)
         {
             yield return SaveBeforeLeaving();

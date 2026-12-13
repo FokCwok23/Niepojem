@@ -33,10 +33,10 @@ public class InventorySaveProtection : NetworkBehaviour
     {
         var manager = NetworkManager.Singleton;
 
-        if (manager == null ||
+        if (!IsSpawned ||
+            manager == null ||
             !manager.IsListening ||
-            manager.ShutdownInProgress ||
-            !IsSpawned)
+            manager.ShutdownInProgress)
             return false;
 
         if (IsServer)
@@ -49,16 +49,18 @@ public class InventorySaveProtection : NetworkBehaviour
     }
 
     // ==============================
-    // CHARACTER VALIDATION
+    // LIFE STATE VALIDATION
     // ==============================
 
     private bool HasValidCharacterState()
     {
         return playerStats != null &&
-            playerStats.IsSpawned &&
-            playerStats.IsInitialized.Value &&
-            playerStats.IsAlive &&
-            playerStats.CurrentHealth.Value > 0;
+               playerStats.IsSpawned &&
+               playerStats.IsInitialized.Value &&
+               playerStats.IsAlive &&
+               !playerStats.IsDowned &&
+               !playerStats.IsPermanentlyDead &&
+               playerStats.CurrentHealth.Value > 0;
     }
 
     // ==============================
@@ -68,9 +70,10 @@ public class InventorySaveProtection : NetworkBehaviour
     private bool IsValidCapacity(int capacity)
     {
         return capacity >=
-            InventoryData.DefaultCapacity +
-            InventoryData.HotbarCapacity &&
-            capacity <= InventoryData.MaxTotalCapacity;
+                   InventoryData.DefaultCapacity +
+                   InventoryData.HotbarCapacity &&
+               capacity <=
+                   InventoryData.MaxTotalCapacity;
     }
 
     // ==============================
@@ -100,10 +103,11 @@ public class InventorySaveProtection : NetworkBehaviour
             inventory.GetSyncedCapacity()))
             return false;
 
-        // Both host and client must have
-        // a confirmed inventory snapshot.
+        if (!synchronization.CanCaptureInventory())
+            return false;
 
-        return synchronization.CanCaptureInventory();
+        return HasValidConnection() &&
+               HasValidCharacterState();
     }
 
     // ==============================
@@ -127,9 +131,13 @@ public class InventorySaveProtection : NetworkBehaviour
         string hashBefore =
             InventorySyncValidator.Calculate(inventory);
 
-        if (revisionBefore == 0 ||
-            !IsValidCapacity(capacityBefore) ||
-            !InventorySyncValidator.IsValidHash(hashBefore))
+        if (revisionBefore == 0)
+            return false;
+
+        if (!IsValidCapacity(capacityBefore))
+            return false;
+
+        if (!InventorySyncValidator.IsValidHash(hashBefore))
             return false;
 
         if (synchronization.ExpectedCapacity.Value !=
@@ -161,12 +169,10 @@ public class InventorySaveProtection : NetworkBehaviour
             InventoryData.HotbarCapacity != capacityBefore)
             return false;
 
-        // Validate the character and connection again.
+        // Validate connection and life state again.
 
         if (!CanSaveInventory())
             return false;
-
-        // Reject the capture if the inventory changed.
 
         if (revisionBefore !=
             synchronization.InventoryRevision.Value)
@@ -179,8 +185,7 @@ public class InventorySaveProtection : NetworkBehaviour
         string hashAfter =
             InventorySyncValidator.Calculate(inventory);
 
-        if (!InventorySyncValidator.IsValidHash(hashAfter) ||
-            hashBefore != hashAfter)
+        if (hashBefore != hashAfter)
             return false;
 
         if (synchronization.ExpectedCapacity.Value !=
@@ -230,8 +235,6 @@ public class InventorySaveProtection : NetworkBehaviour
         if (!TryCaptureInventory(
             out InventorySaveData capturedInventory))
             return false;
-
-        // Verify the exact same transition snapshot.
 
         if (!synchronization.MatchesLocalSnapshot(
             revision,
@@ -306,8 +309,10 @@ public class InventorySaveProtection : NetworkBehaviour
             return false;
 
         if (synchronization.ExpectedCapacity.Value !=
-            capacityBefore ||
-            synchronization.ExpectedHash.Value.ToString() !=
+            capacityBefore)
+            return false;
+
+        if (synchronization.ExpectedHash.Value.ToString() !=
             hashBefore)
             return false;
 
@@ -339,7 +344,15 @@ public class InventorySaveProtection : NetworkBehaviour
         if (hashBefore != hashAfter)
             return false;
 
+        if (synchronization.ExpectedCapacity.Value !=
+            capacityBefore)
+            return false;
+
+        if (synchronization.ExpectedHash.Value.ToString() !=
+            hashAfter)
+            return false;
+
         return HasValidConnection() &&
-            HasValidCharacterState();
+               HasValidCharacterState();
     }
 }

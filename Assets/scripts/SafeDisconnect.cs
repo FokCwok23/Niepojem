@@ -94,13 +94,14 @@ public class SafeDisconnect : NetworkBehaviour
     // VALIDATION
     // ==============================
 
-    private bool IsSafeHubState()
+    private bool IsSafeExitState()
     {
         return IsSpawned &&
                stats != null &&
                stats.IsInitialized.Value &&
                stats.IsAlive &&
-               SceneManager.GetActiveScene().name == "MapaHUB" &&
+               (SceneManager.GetActiveScene().name == "MapaHUB" ||
+                 SceneManager.GetActiveScene().name == "MapaTEST") &&
                !DungeonPortal.EntryInProgress &&
                !HubReturnPortal.ReturnInProgress;
     }
@@ -150,7 +151,7 @@ public class SafeDisconnect : NetworkBehaviour
     public bool BeginServerSave()
     {
         if (!IsServer ||
-            !IsSafeHubState() ||
+            !IsSafeExitState() ||
             phase != DisconnectPhase.Idle ||
             synchronization == null ||
             transitionLock == null)
@@ -185,7 +186,7 @@ public class SafeDisconnect : NetworkBehaviour
         if (!IsPreparing)
             return;
 
-        if (!IsSafeHubState() ||
+        if (!IsSafeExitState() ||
             !ownsLock ||
             !transitionLock.IsLocked.Value)
         {
@@ -280,7 +281,7 @@ public class SafeDisconnect : NetworkBehaviour
             return;
         }
 
-        if (!IsSafeHubState())
+        if (!IsSafeExitState())
         {
             FinishLocalSave(false);
             return;
@@ -298,7 +299,7 @@ public class SafeDisconnect : NetworkBehaviour
             localHash))
             return;
 
-        if (!character.SaveHubResources(
+        if (!character.SaveDisconnectResources(
             localRevision,
             localCapacity,
             localHash))

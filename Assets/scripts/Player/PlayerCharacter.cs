@@ -67,6 +67,8 @@ public class PlayerCharacter : NetworkBehaviour
     private CharacterData serverCharacter;
 
     private bool deathSaveHandled;
+    private string localCharacterId;
+    private float nextDungeonSave;
     private bool returnPending;
 
     private float nextResourceSave;
@@ -144,6 +146,8 @@ public class PlayerCharacter : NetworkBehaviour
 
         characterTransferCompleted = false;
         deathSaveHandled = false;
+        localCharacterId = null;
+        nextDungeonSave = 0f;
 
         nextResourceSave = 0f;
         nextSaveAttempt = 0f;
@@ -179,6 +183,8 @@ public class PlayerCharacter : NetworkBehaviour
             !Guid.TryParse(character.characterId, out _) ||
             CharacterSaveSystem.IsDungeonLocked(
                 character.characterId) ||
+            CharacterSaveSystem.IsDownedLocked(character.characterId) ||
+            CharacterSaveSystem.IsDeathLocked(character.characterId) ||
             !database.ValidateCharacter(character))
         {
             Debug.LogError(
@@ -188,6 +194,8 @@ public class PlayerCharacter : NetworkBehaviour
             NetworkManager.Singleton.Shutdown();
             return;
         }
+
+        localCharacterId = character.characterId;
 
         if (IsServer)
         {
@@ -246,6 +254,22 @@ public class PlayerCharacter : NetworkBehaviour
 
     private void LateUpdate()
     {
+        if (IsOwner && playerStats.IsInitialized.Value && !string.IsNullOrEmpty(localCharacterId))
+        {
+            if (playerStats.IsDowned && !CharacterSaveSystem.IsDownedLocked(localCharacterId))
+                CharacterSaveSystem.MarkDowned(localCharacterId);
+            else if (playerStats.IsAlive && CharacterSaveSystem.IsDownedLocked(localCharacterId))
+                CharacterSaveSystem.ClearDowned(localCharacterId);
+        }
+        if (SceneManager.GetActiveScene().name == "MapaTEST")
+        {
+            if (Time.unscaledTime >= nextDungeonSave)
+            {
+                nextDungeonSave = Time.unscaledTime + resourceAutosaveInterval;
+                SaveDungeonCheckpoint();
+            }
+            return;
+        }
         CharacterData character =
             GetLocalLivingCharacter();
 
@@ -329,12 +353,17 @@ public class PlayerCharacter : NetworkBehaviour
 
     private void OnApplicationQuit()
     {
+        if (HandleDownedExit()) return;
         if (!IsTransitionLocked())
+        {
+            SaveDungeonCheckpoint();
             SaveHubResources();
+        }
     }
 
     public override void OnNetworkDespawn()
     {
+        HandleDownedExit();
         if (playerStats != null)
         {
             playerStats.LifeState.OnValueChanged -=
@@ -1904,14 +1933,63 @@ public class PlayerCharacter : NetworkBehaviour
     // PERMANENT DEATH
     // ==============================
 
+    public bool HandleDownedExit()
+    {
+        if (string.IsNullOrEmpty(localCharacterId) || playerStats == null) return false;
+        if (!playerStats.IsDowned && !playerStats.IsPermanentlyDead &&
+            !CharacterSaveSystem.IsDownedLocked(localCharacterId)) return false;
+        var selected = GameSession.SelectedCharacter;
+        if (selected != null && selected.characterId == localCharacterId)
+            selected.isPermanentlyDead = true;
+        deathSaveHandled = CharacterSaveSystem.DeleteCharacter(localCharacterId);
+        return true;
+    }
+
+    public bool SaveDungeonCheckpoint()
+    {
+        var character = GetLocalLivingCharacter();
+        if (character == null || !character.isInDungeon || IsTransitionLocked() ||
+            SceneManager.GetActiveScene().name != "MapaTEST") return false;
+        var pending = CloneCharacter(character);
+        if (!CaptureInventory(pending)) return false;
+        CaptureCurrentProgression(pending);
+        if (!CharacterSaveSystem.SaveDungeonProgress(pending, database)) return false;
+        ApplySuccessfulSave(character, pending);
+        return true;
+    }
+
+    public bool SaveDisconnectResources(ulong revision, int capacity, FixedString128Bytes hash)
+    {
+        if (SceneManager.GetActiveScene().name == "MapaHUB")
+            return SaveHubResources(revision, capacity, hash);
+        var character = GetLocalLivingCharacter();
+        if (character == null || !character.isInDungeon || transitionLock == null ||
+            !transitionLock.IsLocked.Value || SceneManager.GetActiveScene().name != "MapaTEST") return false;
+        var pending = CloneCharacter(character);
+        if (!CaptureTransitionInventory(pending, revision, capacity, hash)) return false;
+        CaptureCurrentProgression(pending);
+        // Keep the expedition marker until offline recovery in Menu.
+        if (!CharacterSaveSystem.SaveDungeonProgress(pending, database)) return false;
+        ApplySuccessfulSave(character, pending);
+        return true;
+    }
+
     private void OnLocalLifeChanged(
         PlayerLifeState previous,
         PlayerLifeState current)
     {
-        if (!IsOwner ||
-            current != PlayerLifeState.Dead ||
-            deathSaveHandled)
+        if (!IsOwner || string.IsNullOrEmpty(localCharacterId)) return;
+        if (current == PlayerLifeState.Downed)
+        {
+            CharacterSaveSystem.MarkDowned(localCharacterId);
             return;
+        }
+        if (current == PlayerLifeState.Alive)
+        {
+            if (previous == PlayerLifeState.Downed) CharacterSaveSystem.ClearDowned(localCharacterId);
+            return;
+        }
+        if (current != PlayerLifeState.Dead || deathSaveHandled) return;
 
         CharacterData character =
             GameSession.SelectedCharacter;

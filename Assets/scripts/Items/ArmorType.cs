@@ -1,7 +1,6 @@
 public enum ArmorType
 {
-    Helmet,
-    Chestplate,
-    Leggings,
-    Boots
+    Helmet = 0,
+    Chestplate = 1,
+    Leggings = 2
 }

@@ -3,6 +3,7 @@ using Unity.Netcode;
 using System.Collections.Generic;
 
 [RequireComponent(typeof(InventoryTransitionLock))]
+[RequireComponent(typeof(PlayerStats))]
 public class PlayerInventory : NetworkBehaviour
 {
     [Header("Drop Settings")]
@@ -24,17 +25,27 @@ public class PlayerInventory : NetworkBehaviour
     private bool dropInProgress;
     private bool consumableUseInProgress;
     private bool inventoryLoadInProgress;
+
     private double rpcTokens = 12;
     private double rpcLastTime;
 
     private bool ConsumeInventoryRpcToken()
     {
         double now = Time.realtimeSinceStartupAsDouble;
-        rpcTokens = System.Math.Min(12d, rpcTokens +
-            System.Math.Max(0d, now - rpcLastTime) * 20d);
+
+        rpcTokens = System.Math.Min(
+            12d,
+            rpcTokens +
+            System.Math.Max(0d, now - rpcLastTime) * 20d
+        );
+
         rpcLastTime = now;
-        if (rpcTokens < 1d) return false;
+
+        if (rpcTokens < 1d)
+            return false;
+
         rpcTokens -= 1d;
+
         return true;
     }
 
@@ -58,7 +69,7 @@ public class PlayerInventory : NetworkBehaviour
         InventoryData.HotbarCapacity;
 
     // ==============================
-    // TRANSITION PROTECTION
+    // TRANSITION & LIFE PROTECTION
     // ==============================
 
     public bool CanModifyInventory =>
@@ -67,6 +78,7 @@ public class PlayerInventory : NetworkBehaviour
         IsInventoryLoaded.Value &&
         inventory != null &&
         database != null &&
+        IsPlayerAlive() &&
         !inventoryLoadInProgress &&
         !dropInProgress &&
         !consumableUseInProgress &&
@@ -227,20 +239,26 @@ public class PlayerInventory : NetworkBehaviour
         PlayerStats stats = GetComponent<PlayerStats>();
 
         return stats != null &&
+               stats.IsSpawned &&
                stats.IsInitialized.Value &&
-               stats.IsAlive;
+               stats.IsAlive &&
+               stats.CurrentHealth.Value > 0;
     }
 
     private bool CanProcessInventoryRpc(ulong senderId)
     {
         var manager = NetworkManager.Singleton;
-        return IsServer && IsSpawned &&
-               manager != null && manager.IsListening &&
+
+        return IsServer &&
+               IsSpawned &&
+               manager != null &&
+               manager.IsListening &&
                !manager.ShutdownInProgress &&
                senderId == OwnerClientId &&
                manager.ConnectedClients.ContainsKey(senderId) &&
                ConsumeInventoryRpcToken() &&
-               CanModifyInventory && IsPlayerAlive();
+               CanModifyInventory &&
+               IsPlayerAlive();
     }
 
     // ==============================
@@ -340,7 +358,9 @@ public class PlayerInventory : NetworkBehaviour
         return CanAddItemInternal(stack, null);
     }
 
-    private bool CanAddItemInternal(ItemStack stack, WorldItem sourceWorldItem)
+    private bool CanAddItemInternal(
+        ItemStack stack,
+        WorldItem sourceWorldItem)
     {
         if (!CanModifyInventory)
             return false;
@@ -349,7 +369,9 @@ public class PlayerInventory : NetworkBehaviour
             !stack.IsValid(database))
             return false;
 
-        if (!InventoryDuplicateGuard.IsInstanceAvailable(stack.item.instanceId, sourceWorldItem))
+        if (!InventoryDuplicateGuard.IsInstanceAvailable(
+            stack.item.instanceId,
+            sourceWorldItem))
             return false;
 
         long availableSpace = 0;
@@ -445,19 +467,29 @@ public class PlayerInventory : NetworkBehaviour
         return TryAddItemPartialInternal(stack, null);
     }
 
-    public int TryAddReservedWorldItem(WorldItem sourceWorldItem)
+    public int TryAddReservedWorldItem(
+        WorldItem sourceWorldItem)
     {
-        if (sourceWorldItem == null || !sourceWorldItem.IsReservedBy(OwnerClientId))
+        if (sourceWorldItem == null ||
+            !sourceWorldItem.IsReservedBy(OwnerClientId))
             return 0;
-        return TryAddItemPartialInternal(sourceWorldItem.GetStack(), sourceWorldItem);
+
+        return TryAddItemPartialInternal(
+            sourceWorldItem.GetStack(),
+            sourceWorldItem
+        );
     }
 
-    private int TryAddItemPartialInternal(ItemStack stack, WorldItem sourceWorldItem)
+    private int TryAddItemPartialInternal(
+        ItemStack stack,
+        WorldItem sourceWorldItem)
     {
         if (!CanReceivePickup(stack))
             return 0;
 
-        if (!InventoryDuplicateGuard.IsInstanceAvailable(stack.item.instanceId, sourceWorldItem))
+        if (!InventoryDuplicateGuard.IsInstanceAvailable(
+            stack.item.instanceId,
+            sourceWorldItem))
             return 0;
 
         int availableSpace =
@@ -486,7 +518,9 @@ public class PlayerInventory : NetworkBehaviour
         if (!incomingStack.IsValid(database))
             return 0;
 
-        if (!TryAddItemInternal(incomingStack, sourceWorldItem))
+        if (!TryAddItemInternal(
+            incomingStack,
+            sourceWorldItem))
             return 0;
 
         return amountToAdd;
@@ -501,7 +535,9 @@ public class PlayerInventory : NetworkBehaviour
         return TryAddItemInternal(stack, null);
     }
 
-    private bool TryAddItemInternal(ItemStack stack, WorldItem sourceWorldItem)
+    private bool TryAddItemInternal(
+        ItemStack stack,
+        WorldItem sourceWorldItem)
     {
         if (!CanAddItemInternal(stack, sourceWorldItem))
             return false;
@@ -738,7 +774,8 @@ public class PlayerInventory : NetworkBehaviour
         if (newStack == null)
             return false;
 
-        if (!InventoryDuplicateGuard.IsInstanceAvailable(newStack.item.instanceId))
+        if (!InventoryDuplicateGuard.IsInstanceAvailable(
+            newStack.item.instanceId))
         {
             source.stack.amount += newStack.amount;
             return false;
@@ -1200,7 +1237,9 @@ public class PlayerInventory : NetworkBehaviour
                 return false;
             }
 
-            if (!InventoryDuplicateGuard.ValidateLoadedInventory(loadedInventory, database))
+            if (!InventoryDuplicateGuard.ValidateLoadedInventory(
+                loadedInventory,
+                database))
                 return false;
 
             inventory = loadedInventory;

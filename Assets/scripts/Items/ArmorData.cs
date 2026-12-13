@@ -24,9 +24,6 @@ public class ArmorData : EquipmentData
             case ArmorType.Leggings:
                 return EquipmentSlot.Leggings;
 
-            case ArmorType.Boots:
-                return EquipmentSlot.Boots;
-
             default:
                 throw new System.ArgumentOutOfRangeException(
                     nameof(armorType)

@@ -1,3 +1,4 @@
+
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -8,6 +9,10 @@ public static class CharacterSaveSystem
     private const string SaveExtension = ".save";
     private const int CurrentSaveVersion = 1;
     private const long MaxSaveSize = 5 * 1024 * 1024;
+
+    private const string DungeonExtension = ".dungeon";
+    private const string DownedExtension = ".downed";
+    private const string DeathExtension = ".dead";
 
     private static readonly object SaveLock = new();
 
@@ -41,19 +46,24 @@ public static class CharacterSaveSystem
     // SAVE MARKERS
     // ==============================
 
-    public static bool IsDungeonLocked(
-        string characterId)
+    public static bool IsDungeonLocked(string characterId)
     {
         return File.Exists(
-            GetSavePath(characterId) + ".dungeon"
+            GetSavePath(characterId) + DungeonExtension
         );
     }
 
-    public static bool IsDeathLocked(
-        string characterId)
+    public static bool IsDownedLocked(string characterId)
     {
         return File.Exists(
-            GetSavePath(characterId) + ".dead"
+            GetSavePath(characterId) + DownedExtension
+        );
+    }
+
+    public static bool IsDeathLocked(string characterId)
+    {
+        return File.Exists(
+            GetSavePath(characterId) + DeathExtension
         );
     }
 
@@ -71,6 +81,87 @@ public static class CharacterSaveSystem
         {
             stream.WriteByte(1);
             stream.Flush(true);
+        }
+    }
+
+    // ==============================
+    // DOWNED STATE
+    // ==============================
+
+    public static bool MarkDowned(string characterId)
+    {
+        lock (SaveLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(SaveDirectory);
+
+                string path = GetSavePath(characterId);
+
+                if (File.Exists(path + DeathExtension))
+                    return false;
+
+                string marker = path + DownedExtension;
+
+                if (!File.Exists(marker))
+                {
+                    CreateMarker(marker, false);
+                }
+
+                Debug.Log(
+                    "[CharacterSave] Character marked as downed: " +
+                    characterId
+                );
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[CharacterSave] Downed marker failed: " +
+                    exception.Message
+                );
+
+                return false;
+            }
+        }
+    }
+
+    // ==============================
+    // REVIVE STATE
+    // ==============================
+
+    public static bool ClearDowned(string characterId)
+    {
+        lock (SaveLock)
+        {
+            try
+            {
+                string path = GetSavePath(characterId);
+
+                if (File.Exists(path + DeathExtension))
+                    return false;
+
+                DeleteFileIfExists(
+                    path + DownedExtension
+                );
+
+                Debug.Log(
+                    "[CharacterSave] Downed marker cleared: " +
+                    characterId
+                );
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[CharacterSave] Cannot clear downed marker: " +
+                    exception.Message
+                );
+
+                return false;
+            }
         }
     }
 
@@ -113,17 +204,23 @@ public static class CharacterSaveSystem
     private static bool IsUnsafeSave(CharacterData character)
     {
         return character != null &&
-            (character.isInDungeon || character.isPermanentlyDead);
+               (character.isInDungeon ||
+                character.isPermanentlyDead);
     }
 
     private static bool ValidateInventory(
-        CharacterData character, CharacterDatabase database)
+        CharacterData character,
+        CharacterDatabase database)
     {
-        return character != null && database != null &&
-            database.HasValidItemDatabase() &&
-            InventorySerializer.ValidateSaveStructure(character.inventorySave) &&
-            InventoryLoader.TryLoad(character.inventorySave,
-                database.ItemDatabase, out _);
+        return character != null &&
+               database != null &&
+               database.HasValidItemDatabase() &&
+               InventorySerializer.ValidateSaveStructure(
+                   character.inventorySave) &&
+               InventoryLoader.TryLoad(
+                   character.inventorySave,
+                   database.ItemDatabase,
+                   out _);
     }
 
     // ==============================
@@ -147,12 +244,13 @@ public static class CharacterSaveSystem
                 string path =
                     GetSavePath(character.characterId);
 
-                if (File.Exists(path + ".dead") ||
-                    File.Exists(path + ".dungeon"))
+                if (File.Exists(path + DeathExtension) ||
+                    File.Exists(path + DownedExtension) ||
+                    File.Exists(path + DungeonExtension))
                     return false;
 
                 CreateMarker(
-                    path + ".dungeon",
+                    path + DungeonExtension,
                     false
                 );
 
@@ -180,7 +278,53 @@ public static class CharacterSaveSystem
             catch (Exception exception)
             {
                 Debug.LogError(
-                    "Dungeon lock failed: " +
+                    "[CharacterSave] Dungeon lock failed: " +
+                    exception.Message
+                );
+
+                return false;
+            }
+        }
+    }
+
+    // ==============================
+    // DUNGEON CHECKPOINT
+    // ==============================
+
+    public static bool SaveDungeonProgress(
+        CharacterData character,
+        CharacterDatabase database)
+    {
+        lock (SaveLock)
+        {
+            if (!ValidateCharacterSave(character, database) ||
+                !character.isInDungeon)
+                return false;
+
+            try
+            {
+                string path =
+                    GetSavePath(character.characterId);
+
+                if (!File.Exists(path + DungeonExtension) ||
+                    File.Exists(path + DownedExtension) ||
+                    File.Exists(path + DeathExtension))
+                    return false;
+
+                if (character.hasSavedResources &&
+                    character.savedHealth <= 0)
+                    return false;
+
+                return SaveCharacterInternal(
+                    character,
+                    database,
+                    true
+                );
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[CharacterSave] Dungeon progress save failed: " +
                     exception.Message
                 );
 
@@ -197,14 +341,46 @@ public static class CharacterSaveSystem
         CharacterData character,
         CharacterDatabase database)
     {
+        if (UnityEngine.SceneManagement.SceneManager
+            .GetActiveScene().name != "MapaHUB")
+            return false;
+
+        return FinalizeDungeonSave(
+            character,
+            database
+        );
+    }
+
+    // ==============================
+    // SAVE DUNGEON EXIT
+    // ==============================
+
+    public static bool SaveDungeonExit(
+        CharacterData character,
+        CharacterDatabase database)
+    {
+        return FinalizeDungeonSave(
+            character,
+            database
+        );
+    }
+
+    // ==============================
+    // FINALIZE DUNGEON SAVE
+    // ==============================
+
+    private static bool FinalizeDungeonSave(
+        CharacterData character,
+        CharacterDatabase database)
+    {
         lock (SaveLock)
         {
             if (!ValidateCharacterSave(character, database) ||
                 !character.isInDungeon)
                 return false;
 
-            if (UnityEngine.SceneManagement.SceneManager
-                .GetActiveScene().name != "MapaHUB")
+            if (character.hasSavedResources &&
+                character.savedHealth <= 0)
                 return false;
 
             try
@@ -213,10 +389,11 @@ public static class CharacterSaveSystem
                     GetSavePath(character.characterId);
 
                 string marker =
-                    path + ".dungeon";
+                    path + DungeonExtension;
 
                 if (!File.Exists(marker) ||
-                    File.Exists(path + ".dead"))
+                    File.Exists(path + DeathExtension) ||
+                    File.Exists(path + DownedExtension))
                     return false;
 
                 CharacterData pendingSave =
@@ -266,7 +443,8 @@ public static class CharacterSaveSystem
                     pendingSave))
                     return false;
 
-                if (File.Exists(path + ".dead"))
+                if (File.Exists(path + DeathExtension) ||
+                    File.Exists(path + DownedExtension))
                     return false;
 
                 File.Delete(marker);
@@ -280,7 +458,7 @@ public static class CharacterSaveSystem
                     pendingSave.lastPlayedDate;
 
                 Debug.Log(
-                    "[CharacterSave] Dungeon completed safely."
+                    "[CharacterSave] Dungeon save finalized safely."
                 );
 
                 return true;
@@ -288,7 +466,7 @@ public static class CharacterSaveSystem
             catch (Exception exception)
             {
                 Debug.LogError(
-                    "Dungeon completion failed: " +
+                    "[CharacterSave] Dungeon finalization failed: " +
                     exception.Message
                 );
 
@@ -306,9 +484,6 @@ public static class CharacterSaveSystem
             savedCharacter.isInDungeon ||
             savedCharacter.isPermanentlyDead)
             return false;
-
-        // The two writes may have different timestamps.
-        // Compare all remaining serialized character data.
 
         savedCharacter.lastPlayedDate =
             expectedCharacter.lastPlayedDate;
@@ -374,11 +549,12 @@ public static class CharacterSaveSystem
             backupTempPath =
                 path + ".bak.tmp";
 
-            if (File.Exists(path + ".dead"))
+            if (File.Exists(path + DeathExtension) ||
+                File.Exists(path + DownedExtension))
                 return false;
 
             bool dungeonLocked =
-                File.Exists(path + ".dungeon");
+                File.Exists(path + DungeonExtension);
 
             if (!allowDungeonTransition &&
                 (dungeonLocked || character.isInDungeon))
@@ -395,13 +571,30 @@ public static class CharacterSaveSystem
                 !dungeonLocked)
                 return false;
 
+            CharacterData existing = TryLoadFile(
+                path,
+                character.characterId,
+                database,
+                true
+            );
+
+            CharacterData existingBackup = TryLoadFile(
+                backupPath,
+                character.characterId,
+                database,
+                true
+            );
+
+            if ((existing != null &&
+                 existing.isPermanentlyDead) ||
+                (existingBackup != null &&
+                 existingBackup.isPermanentlyDead))
+                return false;
+
             if (!allowDungeonTransition)
             {
-                CharacterData existing = TryLoadFile(path,
-                    character.characterId, database, true);
-                CharacterData existingBackup = TryLoadFile(backupPath,
-                    character.characterId, database, true);
-                if (IsUnsafeSave(existing) || IsUnsafeSave(existingBackup))
+                if (IsUnsafeSave(existing) ||
+                    IsUnsafeSave(existingBackup))
                     return false;
             }
 
@@ -432,15 +625,12 @@ public static class CharacterSaveSystem
                 );
             }
 
-            // Write and flush the temporary save.
+            // Write and verify temporary save.
 
             WriteDurableFile(
                 tempPath,
                 encryptedData
             );
-
-            // Verify that the temporary file can
-            // actually be decrypted and loaded.
 
             CharacterData verifiedSave =
                 TryLoadFile(
@@ -457,8 +647,7 @@ public static class CharacterSaveSystem
                 );
             }
 
-            // Check the previous main save before
-            // replacing the existing backup.
+            // Validate previous saves.
 
             CharacterData previousMain =
                 TryLoadFile(
@@ -486,8 +675,8 @@ public static class CharacterSaveSystem
                 (!previousBackup.isInDungeon ||
                     allowDungeonTransition);
 
-            // Never replace a valid backup with
-            // a corrupted main file.
+            // Never replace a valid backup
+            // with a corrupted main file.
 
             if (mainIsValid)
             {
@@ -522,9 +711,6 @@ public static class CharacterSaveSystem
             }
             else if (!backupIsValid)
             {
-                // First save, or no valid previous copy.
-                // Create a verified backup from the new save.
-
                 WriteDurableFile(
                     backupTempPath,
                     encryptedData
@@ -558,11 +744,11 @@ public static class CharacterSaveSystem
                 );
             }
 
-            if (File.Exists(path + ".dead"))
+            if (File.Exists(path + DeathExtension) ||
+                File.Exists(path + DownedExtension))
                 return false;
 
-            // Commit the verified main save.
-            // The backup was handled separately.
+            // Commit verified main save.
 
             ReplaceFile(
                 tempPath,
@@ -583,9 +769,6 @@ public static class CharacterSaveSystem
                     "Committed save verification failed."
                 );
             }
-
-            // Update in-memory metadata only after
-            // the disk save has been verified.
 
             character.saveVersion =
                 pendingSave.saveVersion;
@@ -723,7 +906,8 @@ public static class CharacterSaveSystem
     {
         lock (SaveLock)
         {
-            if (database == null || !database.HasValidItemDatabase())
+            if (database == null ||
+                !database.HasValidItemDatabase())
                 return null;
 
             try
@@ -731,20 +915,29 @@ public static class CharacterSaveSystem
                 string path =
                     GetSavePath(characterId);
 
-                if (File.Exists(path + ".dead"))
+                // Permanently dead character.
+
+                if (File.Exists(path + DeathExtension))
                     return null;
 
-                if (File.Exists(path + ".dungeon"))
+                // Downed character left the session.
+
+                if (File.Exists(path + DownedExtension))
                 {
                     if (CanPurgeCharacter())
                     {
+                        Debug.LogWarning(
+                            "[Permadeath] Character left while downed: " +
+                            characterId
+                        );
+
                         DeleteCharacter(characterId);
                     }
 
                     return null;
                 }
 
-                CharacterData character =
+                CharacterData mainSave =
                     TryLoadFile(
                         path,
                         characterId,
@@ -752,32 +945,7 @@ public static class CharacterSaveSystem
                         true
                     );
 
-                if (character != null)
-                {
-                    CharacterData backupFlags = TryLoadFile(path + ".bak",
-                        characterId, database, true);
-                    if (IsUnsafeSave(backupFlags) || character.isInDungeon ||
-                        character.isPermanentlyDead)
-                    {
-                        if (CanPurgeCharacter())
-                        {
-                            DeleteCharacter(characterId);
-                        }
-
-                        return null;
-                    }
-
-                    if (File.Exists(path + ".dead") ||
-                        File.Exists(path + ".dungeon"))
-                        return null;
-
-                    return character;
-                }
-
-                // Main save invalid or missing.
-                // Attempt recovery from the backup.
-
-                character =
+                CharacterData backupSave =
                     TryLoadFile(
                         path + ".bak",
                         characterId,
@@ -785,28 +953,63 @@ public static class CharacterSaveSystem
                         true
                     );
 
-                if (character == null)
-                    return null;
+                // Death flags cannot be bypassed
+                // by loading an older backup.
 
-                if (character.isInDungeon ||
-                    character.isPermanentlyDead)
+                if ((mainSave != null &&
+                     mainSave.isPermanentlyDead) ||
+                    (backupSave != null &&
+                     backupSave.isPermanentlyDead))
                 {
                     if (CanPurgeCharacter())
-                    {
                         DeleteCharacter(characterId);
-                    }
 
                     return null;
                 }
 
-                if (File.Exists(path + ".dead") ||
-                    File.Exists(path + ".dungeon"))
+                CharacterData character =
+                    mainSave ?? backupSave;
+
+                if (character == null)
                     return null;
 
-                Debug.LogWarning(
-                    "[CharacterSave] Character loaded " +
-                    "from last valid backup."
-                );
+                if (!ValidateCharacterSave(
+                    character,
+                    database))
+                    return null;
+
+                // Recover an interrupted expedition
+                // instead of deleting a living character.
+
+                bool interruptedDungeon =
+                    File.Exists(path + DungeonExtension) ||
+                    character.isInDungeon ||
+                    (backupSave != null &&
+                     backupSave.isInDungeon);
+
+                if (interruptedDungeon)
+                {
+                    if (!CanPurgeCharacter())
+                        return null;
+
+                    return RecoverDungeonCharacter(
+                        character,
+                        database
+                    );
+                }
+
+                if (mainSave == null)
+                {
+                    Debug.LogWarning(
+                        "[CharacterSave] Character loaded " +
+                        "from last valid backup."
+                    );
+                }
+
+                if (File.Exists(path + DeathExtension) ||
+                    File.Exists(path + DownedExtension) ||
+                    File.Exists(path + DungeonExtension))
+                    return null;
 
                 return character;
             }
@@ -821,6 +1024,83 @@ public static class CharacterSaveSystem
             }
         }
     }
+
+    // ==============================
+    // RECOVER INTERRUPTED DUNGEON
+    // ==============================
+
+    private static CharacterData RecoverDungeonCharacter(
+        CharacterData character,
+        CharacterDatabase database)
+    {
+        lock (SaveLock)
+        {
+            if (!CanPurgeCharacter() ||
+                !ValidateCharacterSave(character, database))
+                return null;
+
+            try
+            {
+                string path =
+                    GetSavePath(character.characterId);
+
+                if (File.Exists(path + DeathExtension) ||
+                    File.Exists(path + DownedExtension))
+                    return null;
+
+                string marker =
+                    path + DungeonExtension;
+
+                // Restore missing expedition marker
+                // before performing recovery.
+
+                if (!File.Exists(marker))
+                {
+                    CreateMarker(marker, false);
+                }
+
+                CharacterData pendingSave =
+                    CloneCharacter(character);
+
+                if (pendingSave == null)
+                    return null;
+
+                pendingSave.isInDungeon = true;
+
+                if (!FinalizeDungeonSave(
+                    pendingSave,
+                    database))
+                {
+                    Debug.LogError(
+                        "[CharacterSave] Dungeon recovery failed. " +
+                        "Existing saves retained where possible."
+                    );
+
+                    return null;
+                }
+
+                Debug.Log(
+                    "[CharacterSave] Interrupted dungeon recovered: " +
+                    pendingSave.characterName
+                );
+
+                return pendingSave;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[CharacterSave] Dungeon recovery failed: " +
+                    exception.Message
+                );
+
+                return null;
+            }
+        }
+    }
+
+    // ==============================
+    // OFFLINE VALIDATION
+    // ==============================
 
     private static bool CanPurgeCharacter()
     {
@@ -907,11 +1187,10 @@ public static class CharacterSaveSystem
                 );
             }
 
-            // Preserve death and expedition flags
-            // for the caller's permadeath checks.
+            // Preserve permanent death information.
 
             if (preserveUnsafeFlags &&
-                (character.isPermanentlyDead || character.isInDungeon))
+                character.isPermanentlyDead)
                 return character;
 
             if (character.isPermanentlyDead)
@@ -964,7 +1243,8 @@ public static class CharacterSaveSystem
         {
             List<CharacterData> characters = new();
 
-            if (database == null || !database.HasValidItemDatabase() ||
+            if (database == null ||
+                !database.HasValidItemDatabase() ||
                 !Directory.Exists(SaveDirectory))
                 return characters;
 
@@ -998,8 +1278,9 @@ public static class CharacterSaveSystem
 
                 foreach (string suffix in new[]
                 {
-                    ".dungeon",
-                    ".dead"
+                    DungeonExtension,
+                    DownedExtension,
+                    DeathExtension
                 })
                 {
                     foreach (string file in Directory.GetFiles(
@@ -1070,13 +1351,13 @@ public static class CharacterSaveSystem
                     SaveDirectory
                 );
 
-                // Permanent death tombstone.
-                // Keep it even after deleting the save.
+                // Create permanent death tombstone
+                // before deleting any save files.
 
-                if (!File.Exists(path + ".dead"))
+                if (!File.Exists(path + DeathExtension))
                 {
                     CreateMarker(
-                        path + ".dead",
+                        path + DeathExtension,
                         false
                     );
                 }
@@ -1096,10 +1377,14 @@ public static class CharacterSaveSystem
                 );
 
                 DeleteFileIfExists(
-                    path + ".dungeon"
+                    path + DungeonExtension
                 );
 
-                // Do not delete the .dead marker.
+                DeleteFileIfExists(
+                    path + DownedExtension
+                );
+
+                // Never delete the permanent death marker.
 
                 Debug.Log(
                     "[Permadeath] Character deleted: " +
