@@ -38,6 +38,12 @@ public class PlayerMovement : NetworkBehaviour
     [SerializeField] private float groundCheckRadius = 0.15f;
     [SerializeField] private LayerMask groundLayer;
 
+    [Header("Weapon")]
+    [SerializeField] private FloatingSword2D sword;
+    [SerializeField] private KeyCode attackKey = KeyCode.Mouse0;
+
+    private bool facingRight = true;
+
     private Rigidbody2D rb;
     private PlayerStats playerStats;
 
@@ -56,6 +62,8 @@ public class PlayerMovement : NetworkBehaviour
     {
         rb = GetComponent<Rigidbody2D>();
         playerStats = GetComponent<PlayerStats>();
+        if (sword == null)
+         sword = GetComponentInChildren<FloatingSword2D>();
     }
 
     public override void OnNetworkSpawn()
@@ -167,6 +175,17 @@ public class PlayerMovement : NetworkBehaviour
 
             HandleGravity();
             return;
+        }
+
+        if (moveInput > 0.01f) facingRight = true;
+        else if (moveInput < -0.01f) facingRight = false;
+
+        if (sword != null)
+        {
+            sword.SetFacing(facingRight);
+
+            if (Input.GetKeyDown(attackKey))
+                sword.TryAttack();
         }
 
         HandleHorizontalMovement();
