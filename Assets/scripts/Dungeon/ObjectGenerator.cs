@@ -53,47 +53,57 @@ public class ObjectGenerator : MonoBehaviour
             yield break;
         }
 
-        // Szukanie podłogi pod generatorem
-        RaycastHit2D[] hits = Physics2D.RaycastAll(
-    transform.position,
-    Vector2.down,
-    groundCheckDistance,
-    ground
-);
+        Vector3 spawnPosition = transform.position;
+        bool hasGroundHit = false;
+        RaycastHit2D hit = default;
 
-RaycastHit2D hit = default;
-bool foundGround = false;
+        // Gdy warstwa ground nie jest ustawiona na Nothing -> wymagamy prawidłowej podłogi
+        if (ground.value != 0)
+        {
+            RaycastHit2D[] hits = Physics2D.RaycastAll(
+                transform.position,
+                Vector2.down,
+                groundCheckDistance,
+                ground
+            );
 
-foreach (RaycastHit2D candidate in hits)
-{
-    // Pomijamy triggery
-    if (candidate.collider.isTrigger)
-        continue;
+            foreach (RaycastHit2D candidate in hits)
+            {
+                // Pomijamy triggery
+                if (candidate.collider.isTrigger)
+                    continue;
 
-    // Pomijamy trafienia wewnątrz collidera
-    if (candidate.fraction <= 0f)
-        continue;
+                // Pomijamy trafienia wewnątrz collidera
+                if (candidate.fraction <= 0f)
+                    continue;
 
-    // Pomijamy ściany i sufity
-    if (candidate.normal.y < 0.9f)
-        continue;
+                // Pomijamy ściany i sufity
+                if (candidate.normal.y < 0.9f)
+                    continue;
 
-    hit = candidate;
-    foundGround = true;
-    break;
-}
+                hit = candidate;
+                hasGroundHit = true;
+                break;
+            }
 
-if (!foundGround)
-{
-    Debug.Log("[ObjectGenerator] Brak prawidłowej podłogi!", this);
-    yield break;
-}
+            if (!hasGroundHit)
+            {
+                Debug.Log("[ObjectGenerator] Brak prawidłowej podłogi!", this);
+                yield break;
+            }
 
-Debug.Log("[ObjectGenerator] Wykryto podłogę: "
-          + hit.collider.name);
+            Debug.Log("[ObjectGenerator] Wykryto podłogę: "
+                      + hit.collider.name);
 
-Debug.Log("[ObjectGenerator] Pozycja podłogi: "
-          + hit.point);
+            Debug.Log("[ObjectGenerator] Pozycja podłogi: "
+                      + hit.point);
+
+            spawnPosition = new Vector3(
+                hit.point.x,
+                hit.point.y,
+                transform.position.z
+            );
+        }
 
         // Losowanie prefabu
         GameObject prefab = objects[Random.Range(0, objects.Length)];
@@ -112,13 +122,6 @@ Debug.Log("[ObjectGenerator] Pozycja podłogi: "
             yield break;
         }
 
-        // Pozycja powierzchni podłogi
-        Vector3 spawnPosition = new Vector3(
-            hit.point.x,
-            hit.point.y,
-            transform.position.z
-        );
-
         // Tworzenie obiektu
         GameObject obj = Instantiate(
             prefab,
@@ -132,29 +135,36 @@ Debug.Log("[ObjectGenerator] Pozycja podłogi: "
 
         Physics2D.SyncTransforms();
 
-        // Automatyczne dopasowanie obiektu do podłogi
-        Collider2D[] colliders =
-            obj.GetComponentsInChildren<Collider2D>();
-
-        float lowestPoint = float.PositiveInfinity;
-
-        foreach (Collider2D col in colliders)
+        // Dopasowanie obiektu do podłogi (tylko gdy sprawdzano ground)
+        if (hasGroundHit)
         {
-            if (!col.enabled || col.isTrigger)
-                continue;
+            Collider2D[] colliders =
+                obj.GetComponentsInChildren<Collider2D>();
 
-            lowestPoint = Mathf.Min(
-                lowestPoint,
-                col.bounds.min.y
-            );
-        }
+            float lowestPoint = float.PositiveInfinity;
 
-        if (!float.IsPositiveInfinity(lowestPoint))
-        {
-            float correction = hit.point.y - lowestPoint;
+            foreach (Collider2D col in colliders)
+            {
+                if (!col.enabled || col.isTrigger)
+                    continue;
 
-            obj.transform.position += Vector3.up *
-                (correction + spawnOffset);
+                lowestPoint = Mathf.Min(
+                    lowestPoint,
+                    col.bounds.min.y
+                );
+            }
+
+            if (!float.IsPositiveInfinity(lowestPoint))
+            {
+                float correction = hit.point.y - lowestPoint;
+
+                obj.transform.position += Vector3.up *
+                    (correction + spawnOffset);
+            }
+            else
+            {
+                obj.transform.position += Vector3.up * spawnOffset;
+            }
         }
         else
         {
