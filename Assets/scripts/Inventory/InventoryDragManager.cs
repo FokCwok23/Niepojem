@@ -21,10 +21,12 @@ public class InventoryDragManager : MonoBehaviour
 
     [Header("Drop Settings")]
     [SerializeField] private RectTransform inventoryPanel;
+    [SerializeField] private RectTransform equipmentPanel;
 
     private Canvas canvas;
-private InventoryUI inventoryUI;
-private HotbarUI hotbarUI;
+    private InventoryUI inventoryUI;
+    private HotbarUI hotbarUI;
+
     private GameObject dragObject;
     private RectTransform dragRect;
 
@@ -37,39 +39,56 @@ private HotbarUI hotbarUI;
         private set;
     }
 
-    public bool IsDragging => SourceSlot != null;
+    public EquipmentSlotUI SourceEquipmentSlot
+    {
+        get;
+        private set;
+    }
+
+    public bool IsDragging =>
+        SourceSlot != null ||
+        SourceEquipmentSlot != null;
 
     private void Awake()
     {
         Instance = this;
-inventoryUI = GetComponent<InventoryUI>();
-hotbarUI = GetComponent<HotbarUI>();
+
+        inventoryUI = GetComponent<InventoryUI>();
+        hotbarUI = GetComponent<HotbarUI>();
+
         canvas = GetComponentInParent<Canvas>();
 
         if (canvas != null)
             canvas = canvas.rootCanvas;
+    }
 
-        if (canvas == null)
-        {
-            Debug.LogError(
-                "[InventoryDrag] Canvas not found!"
-            );
-        }
+    private bool CanInteractWithInventory()
+    {
+        return inventoryUI != null &&
+               inventoryUI.CanInteract;
+    }
 
-        if (inventoryPanel == null)
+    private bool CanBeginDrag()
+    {
+        return CanInteractWithInventory() &&
+               canvas != null &&
+               !PauseMenu.IsPaused &&
+               (SplitStackUI.Instance == null ||
+                !SplitStackUI.Instance.IsOpen);
+    }
+
+    private void Update()
+    {
+        if (IsDragging &&
+            (!CanInteractWithInventory() ||
+             PauseMenu.IsPaused))
         {
-            Debug.LogError(
-                "[InventoryDrag] Inventory Panel not assigned!"
-            );
+            CancelDrag();
         }
     }
-private bool CanInteractWithInventory()
-{
-    return inventoryUI != null &&
-           inventoryUI.CanInteract;
-}
+
     // ==============================
-    // BEGIN DRAG
+    // INVENTORY DRAG
     // ==============================
 
     public bool BeginDrag(
@@ -79,28 +98,14 @@ private bool CanInteractWithInventory()
         Vector2 screenPosition,
         bool splitDrag = false)
     {
-        if (!CanInteractWithInventory())
-    return false;
-
-if (!inventoryUI.IsValidStorageSlot(source))
-    return false;
-        if (source == null ||
+        if (!CanBeginDrag() ||
+            source == null ||
             sprite == null ||
-            canvas == null ||
-            source.IsEmpty)
-            return false;
-
-        if (PauseMenu.IsPaused)
-            return false;
-
-        if (SplitStackUI.Instance != null &&
-            SplitStackUI.Instance.IsOpen)
+            source.IsEmpty ||
+            !inventoryUI.IsValidStorageSlot(source))
             return false;
 
         if (splitDrag && amount <= 1)
-            return false;
-
-        if (source.GetComponent<EquipmentSlotUI>() != null)
             return false;
 
         CancelDrag();
@@ -108,6 +113,60 @@ if (!inventoryUI.IsValidStorageSlot(source))
         SourceSlot = source;
         sourceData = source.SlotData;
         isSplitDrag = splitDrag;
+
+        CreateDragVisual(sprite, amount);
+
+        SourceSlot.SetDraggingVisual(true);
+
+        UpdateDragPosition(screenPosition);
+
+        return true;
+    }
+
+    // ==============================
+    // EQUIPMENT DRAG
+    // ==============================
+
+    public bool BeginDrag(
+        EquipmentSlotUI source,
+        Sprite sprite,
+        Vector2 screenPosition)
+    {
+        if (!CanBeginDrag() ||
+            source == null ||
+            source.IsEmpty ||
+            sprite == null ||
+            source.EquipmentUI == null ||
+            !source.EquipmentUI.CanInteract ||
+            !source.EquipmentUI
+                .IsValidEquipmentSlot(source))
+            return false;
+
+        CancelDrag();
+
+        SourceEquipmentSlot = source;
+        sourceData = source.SlotData;
+        isSplitDrag = false;
+
+        CreateDragVisual(sprite, 1);
+
+        source.SetDraggingVisual(true);
+
+        UpdateDragPosition(screenPosition);
+
+        return true;
+    }
+
+    // ==============================
+    // DRAG VISUAL
+    // ==============================
+
+    private void CreateDragVisual(
+        Sprite sprite,
+        int amount)
+    {
+        if (ItemTooltipUI.Instance != null)
+            ItemTooltipUI.Instance.Hide();
 
         dragObject = new GameObject(
             "DraggedItem",
@@ -125,9 +184,14 @@ if (!inventoryUI.IsValidStorageSlot(source))
         dragRect =
             dragObject.GetComponent<RectTransform>();
 
-        dragRect.anchorMin = new Vector2(0.5f, 0.5f);
-        dragRect.anchorMax = new Vector2(0.5f, 0.5f);
-        dragRect.pivot = new Vector2(0.5f, 0.5f);
+        dragRect.anchorMin =
+            new Vector2(0.5f, 0.5f);
+
+        dragRect.anchorMax =
+            new Vector2(0.5f, 0.5f);
+
+        dragRect.pivot =
+            new Vector2(0.5f, 0.5f);
 
         dragRect.sizeDelta = iconSize;
 
@@ -154,7 +218,6 @@ if (!inventoryUI.IsValidStorageSlot(source))
 
         iconRect.anchorMin = Vector2.zero;
         iconRect.anchorMax = Vector2.one;
-
         iconRect.offsetMin = Vector2.zero;
         iconRect.offsetMax = Vector2.zero;
 
@@ -167,17 +230,7 @@ if (!inventoryUI.IsValidStorageSlot(source))
 
         if (amount > 1)
             CreateAmountText(amount);
-
-        SourceSlot.SetDraggingVisual(true);
-
-        UpdateDragPosition(screenPosition);
-
-        return true;
     }
-
-    // ==============================
-    // AMOUNT TEXT
-    // ==============================
 
     private void CreateAmountText(int amount)
     {
@@ -229,7 +282,8 @@ if (!inventoryUI.IsValidStorageSlot(source))
             canvas.transform as RectTransform;
 
         Camera eventCamera =
-            canvas.renderMode == RenderMode.ScreenSpaceOverlay
+            canvas.renderMode ==
+            RenderMode.ScreenSpaceOverlay
                 ? null
                 : canvas.worldCamera;
 
@@ -249,142 +303,241 @@ if (!inventoryUI.IsValidStorageSlot(source))
     // ==============================
 
     public void EndDrag(PointerEventData eventData)
-{
-    if (!CanInteractWithInventory() ||
-        SourceSlot == null ||
-        eventData == null ||
-        PauseMenu.IsPaused)
     {
-        CancelDrag();
-        return;
-    }
-
-    if (!inventoryUI.IsValidStorageSlot(SourceSlot) ||
-        !SourceSlot.SlotData.Equals(sourceData))
-    {
-        CancelDrag();
-        return;
-    }
-
-    GameObject hitObject =
-        eventData.pointerCurrentRaycast.gameObject;
-
-    InventorySlotUI targetSlot = null;
-
-    if (hitObject != null)
-    {
-        targetSlot =
-            hitObject.GetComponentInParent<InventorySlotUI>();
-    }
-
-    // Released over backpack or hotbar slot.
-
-    if (targetSlot != null)
-    {
-        if (targetSlot == SourceSlot ||
-            !inventoryUI.IsValidStorageSlot(targetSlot))
+        if (!CanInteractWithInventory() ||
+            !IsDragging ||
+            eventData == null ||
+            PauseMenu.IsPaused)
         {
             CancelDrag();
             return;
         }
 
-        if (isSplitDrag)
+        try
         {
-            TrySplitToSlot(targetSlot);
-        }
-        else
-        {
-            TryMoveToSlot(targetSlot);
-        }
+            if (!ValidateSource())
+                return;
 
-        CancelDrag();
-        return;
+            GameObject hitObject =
+                eventData.pointerCurrentRaycast.gameObject;
+
+            InventorySlotUI targetInventory = null;
+
+            EquipmentSlotUI targetEquipment = null;
+
+            if (hitObject != null)
+            {
+                targetEquipment =
+                    hitObject.GetComponentInParent<
+                        EquipmentSlotUI>();
+
+                targetInventory =
+                    hitObject.GetComponentInParent<
+                        InventorySlotUI>();
+            }
+
+            // Equipment -> Equipment
+
+            if (SourceEquipmentSlot != null &&
+                targetEquipment != null)
+            {
+                if (SourceEquipmentSlot != targetEquipment &&
+                    SourceEquipmentSlot.EquipmentUI ==
+                    targetEquipment.EquipmentUI)
+                {
+                    SourceEquipmentSlot.EquipmentUI.TrySwap(
+                        SourceEquipmentSlot,
+                        targetEquipment
+                    );
+                }
+
+                return;
+            }
+
+            // Inventory -> Equipment
+
+            if (SourceSlot != null &&
+                targetEquipment != null)
+            {
+                if (!isSplitDrag &&
+                    targetEquipment.EquipmentUI != null)
+                {
+                    targetEquipment.EquipmentUI.TryTransfer(
+                        SourceSlot,
+                        targetEquipment
+                    );
+                }
+
+                return;
+            }
+
+            // Equipment -> Inventory
+
+            if (SourceEquipmentSlot != null &&
+                targetInventory != null)
+            {
+                SourceEquipmentSlot.EquipmentUI.TryTransfer(
+                    targetInventory,
+                    SourceEquipmentSlot
+                );
+
+                return;
+            }
+
+            // Inventory -> Inventory
+
+            if (SourceSlot != null &&
+                targetInventory != null)
+            {
+                if (SourceSlot == targetInventory ||
+                    !inventoryUI.IsValidStorageSlot(
+                        targetInventory))
+                    return;
+
+                if (isSplitDrag)
+                    TrySplitToSlot(targetInventory);
+                else
+                    TryMoveToSlot(targetInventory);
+
+                return;
+            }
+
+            // Inventory -> World
+
+            if (SourceSlot != null &&
+                IsOutsideInventory(eventData.position) &&
+                !IsBlockingUI(hitObject))
+            {
+                TryDropToWorld(eventData.position);
+            }
+
+            // Equipment cannot be dropped directly
+            // into the world.
+        }
+        finally
+        {
+            CancelDrag();
+        }
     }
 
-    // Released outside all inventory panels.
-
-    if (IsOutsideInventory(eventData.position) &&
-        !IsBlockingUI(hitObject))
+    private bool ValidateSource()
     {
-        TryDropToWorld(eventData.position);
-    }
+        if (SourceSlot != null)
+        {
+            if (!inventoryUI.IsValidStorageSlot(SourceSlot) ||
+                !SourceSlot.SlotData.Equals(sourceData))
+                return false;
 
-    CancelDrag();
-}
+            PlayerInventory inventory =
+                GetLocalInventory();
+
+            if (inventory == null ||
+                SourceSlot.SlotIndex < 0 ||
+                SourceSlot.SlotIndex >=
+                    inventory.GetSyncedCapacity())
+                return false;
+
+            return inventory.GetSyncedSlot(
+                SourceSlot.SlotIndex
+            ).Equals(sourceData);
+        }
+
+        if (SourceEquipmentSlot != null)
+        {
+            EquipmentUI equipmentUI =
+                SourceEquipmentSlot.EquipmentUI;
+
+            if (equipmentUI == null ||
+                !equipmentUI.CanInteract ||
+                !equipmentUI.IsValidEquipmentSlot(
+                    SourceEquipmentSlot) ||
+                !SourceEquipmentSlot.SlotData.Equals(
+                    sourceData))
+                return false;
+
+            return equipmentUI.PlayerEquipment
+                .GetSyncedSlot(
+                    SourceEquipmentSlot.SlotType
+                ).Equals(sourceData);
+        }
+
+        return false;
+    }
 
     // ==============================
-    // CHECK INVENTORY BOUNDS
+    // INVENTORY BOUNDS
     // ==============================
 
     private bool IsOutsideInventory(
-    Vector2 screenPosition)
-{
-    if (!CanInteractWithInventory() ||
-        inventoryPanel == null ||
-        canvas == null ||
-        !inventoryPanel.gameObject.activeInHierarchy)
-        return false;
+        Vector2 screenPosition)
+    {
+        if (!CanInteractWithInventory() ||
+            inventoryPanel == null ||
+            canvas == null ||
+            !inventoryPanel.gameObject.activeInHierarchy)
+            return false;
 
-    Camera eventCamera =
-        canvas.renderMode == RenderMode.ScreenSpaceOverlay
-            ? null
-            : canvas.worldCamera;
+        Camera eventCamera =
+            canvas.renderMode ==
+            RenderMode.ScreenSpaceOverlay
+                ? null
+                : canvas.worldCamera;
 
-    bool insideInventory =
-        RectTransformUtility.RectangleContainsScreenPoint(
+        if (ContainsPoint(
             inventoryPanel,
             screenPosition,
-            eventCamera
-        );
+            eventCamera))
+            return false;
 
-    if (insideInventory)
-        return false;
+        if (ContainsPoint(
+            equipmentPanel,
+            screenPosition,
+            eventCamera))
+            return false;
 
-    if (hotbarUI != null &&
-        hotbarUI.PanelRect != null &&
-        hotbarUI.PanelRect.gameObject.activeInHierarchy)
-    {
-        bool insideHotbar =
-            RectTransformUtility.RectangleContainsScreenPoint(
+        if (hotbarUI != null &&
+            ContainsPoint(
                 hotbarUI.PanelRect,
                 screenPosition,
-                eventCamera
-            );
-
-        if (insideHotbar)
+                eventCamera))
             return false;
+
+        return true;
     }
 
-    return true;
-}
-
-    // ==============================
-    // CHECK OTHER UI
-    // ==============================
+    private bool ContainsPoint(
+        RectTransform panel,
+        Vector2 position,
+        Camera eventCamera)
+    {
+        return panel != null &&
+               panel.gameObject.activeInHierarchy &&
+               RectTransformUtility
+                   .RectangleContainsScreenPoint(
+                       panel,
+                       position,
+                       eventCamera
+                   );
+    }
 
     private bool IsBlockingUI(GameObject hitObject)
     {
-        if (hitObject == null)
-            return false;
-
-        return hitObject.GetComponentInParent<Canvas>() != null;
+        return hitObject != null &&
+               hitObject.GetComponentInParent<Canvas>()
+                   != null;
     }
 
     // ==============================
-    // DROP ITEM INTO WORLD
+    // DROP TO WORLD
     // ==============================
 
     private void TryDropToWorld(
         Vector2 screenPosition)
     {
-        if (!CanInteractWithInventory())
-    return;
-        if (SourceSlot == null ||
+        if (!CanInteractWithInventory() ||
+            SourceSlot == null ||
             SourceSlot.IsEmpty ||
-            PauseMenu.IsPaused)
-            return;
-
-        if (!SourceSlot.SlotData.Equals(sourceData))
+            !ValidateSource())
             return;
 
         PlayerInventory inventory =
@@ -393,31 +546,15 @@ if (!inventoryUI.IsValidStorageSlot(source))
         if (inventory == null)
             return;
 
-        int sourceIndex =
-            SourceSlot.SlotIndex;
-
-        if (sourceIndex < 0 ||
-            sourceIndex >= inventory.GetSyncedCapacity())
-            return;
-
-        if (!inventory.GetSyncedSlot(sourceIndex)
-            .Equals(sourceData))
-            return;
-
         if (!TryGetWorldPosition(
             screenPosition,
             out Vector2 worldPosition))
             return;
 
-        // SHIFT + DRAG:
-        // Open amount selection.
-
         if (isSplitDrag)
         {
-            if (sourceData.Amount <= 1)
-                return;
-
-            if (SplitStackUI.Instance == null ||
+            if (sourceData.Amount <= 1 ||
+                SplitStackUI.Instance == null ||
                 SplitStackUI.Instance.IsOpen)
                 return;
 
@@ -429,20 +566,13 @@ if (!inventoryUI.IsValidStorageSlot(source))
             return;
         }
 
-        // NORMAL DRAG:
-        // Drop entire stack.
-
         inventory.RequestDropItemRpc(
-            sourceIndex,
+            SourceSlot.SlotIndex,
             sourceData.Amount,
             worldPosition,
             sourceData
         );
     }
-
-    // ==============================
-    // SCREEN TO WORLD POSITION
-    // ==============================
 
     private bool TryGetWorldPosition(
         Vector2 screenPosition,
@@ -452,16 +582,8 @@ if (!inventoryUI.IsValidStorageSlot(source))
 
         Camera worldCamera = Camera.main;
 
-        if (worldCamera == null)
-        {
-            Debug.LogWarning(
-                "[InventoryDrag] Main Camera not found!"
-            );
-
-            return false;
-        }
-
-        if (!worldCamera.pixelRect.Contains(screenPosition))
+        if (worldCamera == null ||
+            !worldCamera.pixelRect.Contains(screenPosition))
             return false;
 
         Ray ray = worldCamera.ScreenPointToRay(
@@ -478,8 +600,7 @@ if (!inventoryUI.IsValidStorageSlot(source))
             out float distance))
             return false;
 
-        Vector3 position =
-            ray.GetPoint(distance);
+        Vector3 position = ray.GetPoint(distance);
 
         worldPosition = new Vector2(
             position.x,
@@ -494,7 +615,7 @@ if (!inventoryUI.IsValidStorageSlot(source))
     }
 
     // ==============================
-    // LOCAL PLAYER INVENTORY
+    // LOCAL INVENTORY
     // ==============================
 
     private PlayerInventory GetLocalInventory()
@@ -504,7 +625,8 @@ if (!inventoryUI.IsValidStorageSlot(source))
 
         if (manager == null ||
             !manager.IsClient ||
-            !manager.IsListening)
+            !manager.IsListening ||
+            manager.ShutdownInProgress)
             return null;
 
         NetworkObject player =
@@ -518,7 +640,8 @@ if (!inventoryUI.IsValidStorageSlot(source))
 
         if (inventory == null ||
             !inventory.IsSpawned ||
-            !inventory.IsOwner)
+            !inventory.IsOwner ||
+            !inventory.IsInventoryLoaded.Value)
             return null;
 
         PlayerStats stats =
@@ -540,16 +663,10 @@ if (!inventoryUI.IsValidStorageSlot(source))
         InventorySlotUI targetSlot)
     {
         if (SourceSlot == null ||
-            targetSlot == null)
-            return;
-
-        if (!targetSlot.IsEmpty)
-            return;
-
-        if (sourceData.Amount <= 1)
-            return;
-
-        if (SplitStackUI.Instance == null ||
+            targetSlot == null ||
+            !targetSlot.IsEmpty ||
+            sourceData.Amount <= 1 ||
+            SplitStackUI.Instance == null ||
             SplitStackUI.Instance.IsOpen)
             return;
 
@@ -567,14 +684,8 @@ if (!inventoryUI.IsValidStorageSlot(source))
         InventorySlotUI targetSlot)
     {
         if (SourceSlot == null ||
-            targetSlot == null)
-            return;
-
-        if (SourceSlot.GetComponent<EquipmentSlotUI>() != null ||
-            targetSlot.GetComponent<EquipmentSlotUI>() != null)
-            return;
-
-        if (!SourceSlot.SlotData.Equals(sourceData))
+            targetSlot == null ||
+            !ValidateSource())
             return;
 
         PlayerInventory inventory =
@@ -592,10 +703,12 @@ if (!inventoryUI.IsValidStorageSlot(source))
         if (sourceIndex < 0 ||
             sourceIndex >= capacity ||
             targetIndex < 0 ||
-            targetIndex >= capacity)
+            targetIndex >= capacity ||
+            sourceIndex == targetIndex)
             return;
 
-        if (sourceIndex == targetIndex)
+        if (!inventory.GetSyncedSlot(targetIndex)
+            .Equals(targetSlot.SlotData))
             return;
 
         inventory.RequestMoveItemRpc(
@@ -613,11 +726,14 @@ if (!inventoryUI.IsValidStorageSlot(source))
     public void CancelDrag()
     {
         if (SourceSlot != null)
-        {
             SourceSlot.SetDraggingVisual(false);
-        }
+
+        if (SourceEquipmentSlot != null)
+            SourceEquipmentSlot.SetDraggingVisual(false);
 
         SourceSlot = null;
+        SourceEquipmentSlot = null;
+
         sourceData = default;
         isSplitDrag = false;
 

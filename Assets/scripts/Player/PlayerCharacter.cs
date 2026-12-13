@@ -295,10 +295,29 @@ public class PlayerCharacter : NetworkBehaviour
             !inventorySynchronization.CanCaptureInventory())
             return;
 
-        bool inventoryChanged =
-            inventorySaveProtection.HasInventoryChanged(
-                character.inventorySave
-            );
+PlayerEquipment equipment =
+    GetComponent<PlayerEquipment>();
+
+if (equipment == null ||
+    !equipment.IsEquipmentInitialized.Value)
+    return;
+
+EquipmentSaveData currentEquipment =
+    equipment.CaptureEquipment();
+
+if (currentEquipment == null)
+    return;
+
+bool equipmentChanged =
+    !EquipmentSerializer.AreEqual(
+        character.equipmentSave,
+        currentEquipment
+    );
+
+bool inventoryChanged =
+    inventorySaveProtection.HasInventoryChanged(
+        character.inventorySave
+    ) || equipmentChanged;
 
         bool changed =
             inventoryChanged ||
@@ -847,15 +866,80 @@ public class PlayerCharacter : NetworkBehaviour
             return false;
         }
 
-        if (!playerInventory.LoadServerInventory(
-            character.inventorySave))
-        {
-            Debug.LogError(
-                "[PlayerCharacter] Inventory loading failed!"
-            );
+PlayerEquipment equipment =
+    GetComponent<PlayerEquipment>();
 
-            return false;
-        }
+if (equipment == null ||
+    !equipment.IsSpawned ||
+    !database.HasValidItemDatabase() ||
+    equipment.Database != database.ItemDatabase)
+{
+    Debug.LogError(
+        "[PlayerCharacter] Invalid equipment configuration!"
+    );
+
+    return false;
+}
+
+if (!EquipmentSerializer.ValidateCombinedSave(
+    character.inventorySave,
+    character.equipmentSave,
+    database.ItemDatabase))
+{
+    Debug.LogError(
+        "[PlayerCharacter] Invalid combined save!"
+    );
+
+    return false;
+}
+
+if (!InventoryLoader.TryLoad(
+    character.inventorySave,
+    database.ItemDatabase,
+    out InventoryData loadedInventory))
+{
+    return false;
+}
+
+if (!EquipmentSerializer.TryLoad(
+    character.equipmentSave,
+    database.ItemDatabase,
+    out ItemInstance[] loadedEquipment))
+{
+    return false;
+}
+
+if (!InventoryDuplicateGuard.ValidateCombinedLoad(
+    loadedInventory,
+    loadedEquipment,
+    database.ItemDatabase))
+{
+    Debug.LogError(
+        "[PlayerCharacter] Duplicate item detected!"
+    );
+
+    return false;
+}
+
+if (!playerInventory.LoadServerInventory(
+    character.inventorySave))
+{
+    Debug.LogError(
+        "[PlayerCharacter] Inventory loading failed!"
+    );
+
+    return false;
+}
+
+if (!equipment.LoadServerEquipment(
+    character.equipmentSave))
+{
+    Debug.LogError(
+        "[PlayerCharacter] Equipment loading failed!"
+    );
+
+    return false;
+}
 
         serverCharacter =
             JsonUtility.FromJson<CharacterData>(
@@ -1190,63 +1274,128 @@ public class PlayerCharacter : NetworkBehaviour
     // INVENTORY SAVE CAPTURE
     // ==============================
 
-    private bool CaptureInventory(
-        CharacterData character)
-    {
-        if (!IsSpawned ||
-            !IsOwner ||
-            character == null ||
-            character.isPermanentlyDead ||
-            inventorySaveProtection == null ||
-            inventorySynchronization == null)
-            return false;
+   private bool CaptureInventory(
+    CharacterData character)
+{
+    if (!IsSpawned ||
+        !IsOwner ||
+        character == null ||
+        character.isPermanentlyDead ||
+        inventorySaveProtection == null ||
+        inventorySynchronization == null ||
+        database == null ||
+        !database.HasValidItemDatabase())
+        return false;
 
-        if (character.characterId !=
-            CharacterId.Value.ToString())
-            return false;
+    if (character.characterId !=
+        CharacterId.Value.ToString())
+        return false;
 
-        if (!inventorySynchronization.CanCaptureInventory())
-            return false;
+    PlayerEquipment equipment =
+        GetComponent<PlayerEquipment>();
 
-        if (!inventorySaveProtection.TryCaptureInventory(
+    if (equipment == null ||
+        !equipment.IsSpawned ||
+        !equipment.IsEquipmentInitialized.Value)
+        return false;
+
+    if (!inventorySynchronization.CanCaptureInventory())
+        return false;
+
+    ulong revision =
+        inventorySynchronization.InventoryRevision.Value;
+
+    string hash =
+        InventorySyncValidator.Calculate(playerInventory);
+
+    if (!InventorySyncValidator.IsValidHash(hash))
+        return false;
+
+    if (!inventorySaveProtection.TryCaptureInventory(
+        out InventorySaveData inventorySave))
+        return false;
+
+    EquipmentSaveData equipmentSave =
+        equipment.CaptureEquipment();
+
+    if (equipmentSave == null)
+        return false;
+
+    if (!EquipmentSerializer.ValidateCombinedSave(
+        inventorySave,
+        equipmentSave,
+        database.ItemDatabase))
+        return false;
+
+    if (!inventorySynchronization.CanCaptureInventory() ||
+        revision != inventorySynchronization.InventoryRevision.Value ||
+        hash != InventorySyncValidator.Calculate(playerInventory))
+        return false;
+
+    character.inventorySave = inventorySave;
+    character.equipmentSave = equipmentSave;
+
+    return true;
+}
+
+   private bool CaptureTransitionInventory(
+    CharacterData character,
+    ulong revision,
+    int capacity,
+    FixedString128Bytes hash)
+{
+    if (!IsSpawned ||
+        !IsOwner ||
+        character == null ||
+        character.isPermanentlyDead ||
+        inventorySynchronization == null ||
+        database == null ||
+        !database.HasValidItemDatabase())
+        return false;
+
+    if (character.characterId !=
+        CharacterId.Value.ToString())
+        return false;
+
+    PlayerEquipment equipment =
+        GetComponent<PlayerEquipment>();
+
+    if (equipment == null ||
+        !equipment.IsSpawned ||
+        !equipment.IsEquipmentInitialized.Value)
+        return false;
+
+    if (!inventorySynchronization
+        .TryCaptureTransitionInventory(
+            revision,
+            capacity,
+            hash,
             out InventorySaveData inventorySave))
-            return false;
+        return false;
 
-        character.inventorySave = inventorySave;
+    EquipmentSaveData equipmentSave =
+        equipment.CaptureEquipment();
 
-        return true;
-    }
+    if (equipmentSave == null)
+        return false;
 
-    private bool CaptureTransitionInventory(
-        CharacterData character,
-        ulong revision,
-        int capacity,
-        FixedString128Bytes hash)
-    {
-        if (!IsSpawned ||
-            !IsOwner ||
-            character == null ||
-            character.isPermanentlyDead ||
-            inventorySynchronization == null)
-            return false;
+    if (!EquipmentSerializer.ValidateCombinedSave(
+        inventorySave,
+        equipmentSave,
+        database.ItemDatabase))
+        return false;
 
-        if (character.characterId !=
-            CharacterId.Value.ToString())
-            return false;
+    if (!inventorySynchronization.MatchesLocalSnapshot(
+        revision,
+        capacity,
+        hash))
+        return false;
 
-        if (!inventorySynchronization
-            .TryCaptureTransitionInventory(
-                revision,
-                capacity,
-                hash,
-                out InventorySaveData inventorySave))
-            return false;
+    character.inventorySave = inventorySave;
+    character.equipmentSave = equipmentSave;
 
-        character.inventorySave =
-            inventorySave;
-
-        return true;
-    }
+    return true;
+}
 
     // ==============================
     // NORMAL HUB SAVE
@@ -1358,8 +1507,11 @@ public class PlayerCharacter : NetworkBehaviour
             savedCharacter == null)
             return;
 
-        character.inventorySave =
-            savedCharacter.inventorySave;
+character.inventorySave =
+    savedCharacter.inventorySave;
+
+character.equipmentSave =
+    savedCharacter.equipmentSave;
 
         character.allocatedStats =
             savedCharacter.allocatedStats;
@@ -1836,17 +1988,53 @@ public class PlayerCharacter : NetworkBehaviour
             return;
         }
 
-        if (serverCharacter != null)
-        {
-            serverCharacter.inventorySave =
-                playerInventory.CaptureServerInventory();
+if (serverCharacter != null)
+{
+    PlayerEquipment equipment =
+        GetComponent<PlayerEquipment>();
 
-            CaptureCurrentProgression(
-                serverCharacter
-            );
+    if (equipment == null)
+    {
+        FailServerReturnSave();
+        return;
+    }
 
-            serverCharacter.isInDungeon = false;
-        }
+    InventorySaveData inventorySave =
+        playerInventory.CaptureServerInventory();
+
+    EquipmentSaveData equipmentSave =
+        equipment.CaptureEquipment();
+
+    if (inventorySave == null ||
+        equipmentSave == null ||
+        database == null ||
+        !EquipmentSerializer.ValidateCombinedSave(
+            inventorySave,
+            equipmentSave,
+            database.ItemDatabase))
+    {
+        FailServerReturnSave();
+        return;
+    }
+
+    if (!inventorySynchronization.MatchesServerSnapshot(
+        revision,
+        capacity,
+        hash))
+    {
+        FailServerReturnSave();
+        return;
+    }
+
+    serverCharacter.inventorySave = inventorySave;
+    serverCharacter.equipmentSave = equipmentSave;
+
+    CaptureCurrentProgression(
+        serverCharacter
+    );
+
+    serverCharacter.isInDungeon = false;
+}
 
         if (!transitionLock.CompleteHubReturn())
         {

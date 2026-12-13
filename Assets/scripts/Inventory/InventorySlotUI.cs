@@ -56,6 +56,9 @@ public class InventorySlotUI : MonoBehaviour,
 
     public bool IsEmpty => SlotData.IsEmpty;
 
+    public Sprite ItemSprite =>
+        icon != null ? icon.sprite : null;
+
     private bool referencesValid;
 
     private bool isPointerOver;
@@ -65,6 +68,8 @@ public class InventorySlotUI : MonoBehaviour,
     private static InventorySlotUI hoveredSlot;
 
     private InventoryUI inventoryUI;
+    private EquipmentUI equipmentUI;
+    private ItemDatabase itemDatabase;
 
     // ==============================
     // INTERACTION VALIDATION
@@ -79,7 +84,21 @@ public class InventorySlotUI : MonoBehaviour,
         }
 
         return inventoryUI != null &&
-               inventoryUI.CanInteract;
+               inventoryUI.CanInteract &&
+               !PauseMenu.IsPaused;
+    }
+
+    private EquipmentUI GetEquipmentUI()
+    {
+        if (equipmentUI == null &&
+            inventoryUI != null)
+        {
+            equipmentUI =
+                inventoryUI.GetComponentInChildren<
+                    EquipmentUI>(true);
+        }
+
+        return equipmentUI;
     }
 
     // ==============================
@@ -125,6 +144,8 @@ public class InventorySlotUI : MonoBehaviour,
             if (isPointerOver || tooltipShown)
                 ResetHover();
 
+            CancelOwnDrag();
+
             return;
         }
 
@@ -141,6 +162,8 @@ public class InventorySlotUI : MonoBehaviour,
     {
         if (!referencesValid)
             return;
+
+        itemDatabase = database;
 
         bool slotChanged = !SlotData.Equals(slot);
 
@@ -189,7 +212,8 @@ public class InventorySlotUI : MonoBehaviour,
         rarityBorder.color =
             GetRarityColor((ItemRarity)slot.Rarity);
 
-        highlight.enabled = isPointerOver;
+        highlight.enabled =
+            isPointerOver && CanInteractWithSlot();
 
         if (manager != null &&
             manager.SourceSlot == this)
@@ -218,6 +242,8 @@ public class InventorySlotUI : MonoBehaviour,
 
     public void Clear()
     {
+        CancelOwnDrag();
+
         SlotData = default;
 
         HideTooltip();
@@ -333,9 +359,6 @@ public class InventorySlotUI : MonoBehaviour,
             !isActiveAndEnabled)
             return false;
 
-        if (PauseMenu.IsPaused)
-            return false;
-
         if (Mouse.current == null)
             return false;
 
@@ -385,7 +408,8 @@ public class InventorySlotUI : MonoBehaviour,
 
     private void HideTooltip()
     {
-        if (hoveredSlot == this &&
+        if (tooltipShown &&
+            hoveredSlot == this &&
             ItemTooltipUI.Instance != null)
         {
             ItemTooltipUI.Instance.Hide();
@@ -412,10 +436,10 @@ public class InventorySlotUI : MonoBehaviour,
             PointerEventData.InputButton.Left)
             return;
 
-        if (icon.sprite == null || PauseMenu.IsPaused)
+        if (icon.sprite == null)
             return;
 
-        if (GetComponent<EquipmentSlotUI>() != null)
+        if (!inventoryUI.IsValidStorageSlot(this))
             return;
 
         if (SplitStackUI.Instance != null &&
@@ -434,18 +458,21 @@ public class InventorySlotUI : MonoBehaviour,
         InventoryDragManager manager =
             InventoryDragManager.Instance;
 
-        if (manager == null)
+        if (manager == null || manager.IsDragging)
             return;
 
         HideTooltip();
 
-        manager.BeginDrag(
+        bool started = manager.BeginDrag(
             this,
             icon.sprite,
             SlotData.Amount,
             eventData.position,
             shiftPressed
         );
+
+        if (!started)
+            return;
 
         eventData.eligibleForClick = false;
         eventData.clickCount = 0;
@@ -460,6 +487,12 @@ public class InventorySlotUI : MonoBehaviour,
         if (manager == null ||
             manager.SourceSlot != this)
             return;
+
+        if (!CanInteractWithSlot())
+        {
+            manager.CancelDrag();
+            return;
+        }
 
         manager.UpdateDragPosition(
             eventData.position
@@ -476,6 +509,12 @@ public class InventorySlotUI : MonoBehaviour,
             manager.SourceSlot != this)
             return;
 
+        if (!CanInteractWithSlot())
+        {
+            manager.CancelDrag();
+            return;
+        }
+
         manager.EndDrag(eventData);
 
         hoverTimer = 0f;
@@ -491,7 +530,7 @@ public class InventorySlotUI : MonoBehaviour,
         if (!CanInteractWithSlot())
             return;
 
-        if (!referencesValid)
+        if (!referencesValid || IsEmpty)
             return;
 
         if (eventData.button !=
@@ -501,10 +540,7 @@ public class InventorySlotUI : MonoBehaviour,
         if (eventData.dragging)
             return;
 
-        if (IsEmpty || PauseMenu.IsPaused)
-            return;
-
-        if (GetComponent<EquipmentSlotUI>() != null)
+        if (!inventoryUI.IsValidStorageSlot(this))
             return;
 
         if (InventoryDragManager.Instance != null &&
@@ -521,7 +557,7 @@ public class InventorySlotUI : MonoBehaviour,
             (keyboard.leftShiftKey.isPressed ||
              keyboard.rightShiftKey.isPressed);
 
-        // SHIFT + CLICK
+        // SHIFT + CLICK - SPLIT STACK
 
         if (shiftPressed)
         {
@@ -547,7 +583,63 @@ public class InventorySlotUI : MonoBehaviour,
 
         eventData.clickCount = 0;
 
-        TryUseConsumable();
+        TryUseItem();
+    }
+
+    // ==============================
+    // ITEM USAGE
+    // ==============================
+
+    private void TryUseItem()
+    {
+        if (IsEmpty ||
+            itemDatabase == null ||
+            !CanInteractWithSlot())
+            return;
+
+        ItemData item = itemDatabase.GetItem(
+            SlotData.ItemId.ToString()
+        );
+
+        if (item == null)
+            return;
+
+        // EQUIPMENT
+
+        if (ItemInstance.IsEquipment(item))
+        {
+            TryEquipItem();
+            return;
+        }
+
+        // CONSUMABLE
+
+        if (item is ConsumableData)
+        {
+            TryUseConsumable();
+        }
+    }
+
+    // ==============================
+    // AUTO EQUIP
+    // ==============================
+
+    private void TryEquipItem()
+    {
+        if (IsEmpty ||
+            SlotData.Amount != 1 ||
+            !CanInteractWithSlot())
+            return;
+
+        EquipmentUI manager = GetEquipmentUI();
+
+        if (manager == null ||
+            !manager.CanInteract)
+            return;
+
+        HideTooltip();
+
+        manager.TryAutoEquip(this);
     }
 
     // ==============================
@@ -556,17 +648,11 @@ public class InventorySlotUI : MonoBehaviour,
 
     private void TryUseConsumable()
     {
-        if (IsEmpty)
+        if (IsEmpty ||
+            !CanInteractWithSlot())
             return;
 
-        if (inventoryUI == null)
-        {
-            inventoryUI =
-                GetComponentInParent<InventoryUI>();
-        }
-
-        if (inventoryUI == null)
-            return;
+        HideTooltip();
 
         inventoryUI.TryUseConsumable(this);
     }
@@ -597,14 +683,8 @@ public class InventorySlotUI : MonoBehaviour,
         upgradeText.color = upgradeColor;
     }
 
-    // ==============================
-    // CLEANUP
-    // ==============================
-
-    private void OnDisable()
+    private void CancelOwnDrag()
     {
-        ResetHover();
-
         InventoryDragManager manager =
             InventoryDragManager.Instance;
 
@@ -613,5 +693,16 @@ public class InventorySlotUI : MonoBehaviour,
         {
             manager.CancelDrag();
         }
+    }
+
+    // ==============================
+    // CLEANUP
+    // ==============================
+
+    private void OnDisable()
+    {
+        ResetHover();
+        CancelOwnDrag();
+        SetDraggingVisual(false);
     }
 }

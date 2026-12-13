@@ -8,8 +8,14 @@ public class ArmorData : EquipmentData
     [Header("Armor Type")]
     public ArmorType armorType;
 
-    [Header("Visuals")]
+    [Header("Equipment Visuals")]
     public Sprite equippedSprite;
+
+    public Vector2 equippedOffset = Vector2.zero;
+
+    public float equippedRotation = 0f;
+
+    public Vector2 equippedScale = Vector2.one;
 
     public EquipmentSlot GetEquipmentSlot()
     {

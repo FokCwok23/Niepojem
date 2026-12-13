@@ -4,20 +4,30 @@ using Unity.Netcode;
 [RequireComponent(typeof(PlayerStats))]
 [RequireComponent(typeof(PlayerInventory))]
 [RequireComponent(typeof(PlayerCharacter))]
+[RequireComponent(typeof(PlayerEquipment))]
 public class InventoryDeathHandler : NetworkBehaviour
 {
     private PlayerStats playerStats;
     private PlayerInventory playerInventory;
     private PlayerCharacter playerCharacter;
+    private PlayerEquipment playerEquipment;
 
     private bool serverDeathHandled;
     private bool localDeathHandled;
 
     private void Awake()
     {
-        playerStats = GetComponent<PlayerStats>();
-        playerInventory = GetComponent<PlayerInventory>();
-        playerCharacter = GetComponent<PlayerCharacter>();
+        playerStats =
+            GetComponent<PlayerStats>();
+
+        playerInventory =
+            GetComponent<PlayerInventory>();
+
+        playerCharacter =
+            GetComponent<PlayerCharacter>();
+
+        playerEquipment =
+            GetComponent<PlayerEquipment>();
     }
 
     public override void OnNetworkSpawn()
@@ -47,10 +57,8 @@ public class InventoryDeathHandler : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsSpawned)
-            return;
-
-        if (!playerStats.IsPermanentlyDead)
+        if (!IsSpawned ||
+            !playerStats.IsPermanentlyDead)
             return;
 
         HandlePermanentDeath();
@@ -66,6 +74,10 @@ public class InventoryDeathHandler : NetworkBehaviour
         HandlePermanentDeath();
     }
 
+    // ==============================
+    // PERMANENT DEATH
+    // ==============================
+
     private void HandlePermanentDeath()
     {
         if (!IsSpawned ||
@@ -77,35 +89,39 @@ public class InventoryDeathHandler : NetworkBehaviour
         if (IsServer && !serverDeathHandled)
         {
             serverDeathHandled =
-                ClearServerInventory();
+                ClearServerItems();
         }
 
         if (IsOwner && !localDeathHandled)
         {
             localDeathHandled =
-                ClearLocalCharacterInventory();
+                ClearLocalCharacterItems();
         }
     }
 
     // ==============================
-    // SERVER INVENTORY REMOVAL
+    // SERVER ITEM REMOVAL
     // ==============================
 
-    private bool ClearServerInventory()
+    private bool ClearServerItems()
     {
         if (!IsServer ||
             !IsSpawned ||
             !playerStats.IsPermanentlyDead ||
-            playerInventory == null)
+            playerInventory == null ||
+            playerEquipment == null)
             return false;
 
-        if (!playerInventory.IsInventoryLoaded.Value)
+        if (!playerInventory.IsInventoryLoaded.Value ||
+            !playerEquipment.IsEquipmentInitialized.Value)
             return false;
 
         int removedStacks = 0;
         long removedItems = 0;
 
-        for (int i = 0; i < playerInventory.Capacity; i++)
+        for (int i = 0;
+             i < playerInventory.Capacity;
+             i++)
         {
             InventorySlot slot =
                 playerInventory.GetSlot(i);
@@ -119,15 +135,23 @@ public class InventoryDeathHandler : NetworkBehaviour
             slot.Clear();
         }
 
-        // Synchronize empty slots with the owner.
+        // Clear synchronized inventory.
 
         var networkSlots =
             playerInventory.NetworkSlots;
 
-        for (int i = 0; i < networkSlots.Count; i++)
+        for (int i = 0;
+             i < networkSlots.Count;
+             i++)
         {
             networkSlots[i] = default;
         }
+
+        // Clear equipped items.
+
+        playerEquipment.ClearEquipmentOnDeath();
+
+        // Clear server character data.
 
         CharacterData serverCharacter =
             playerCharacter.GetServerCharacter();
@@ -140,7 +164,8 @@ public class InventoryDeathHandler : NetworkBehaviour
         Debug.LogWarning(
             $"[InventoryDeath] Player {OwnerClientId} " +
             $"permanently lost {removedItems} items " +
-            $"from {removedStacks} stacks."
+            $"from {removedStacks} inventory stacks " +
+            $"and all equipped items."
         );
 
         return true;
@@ -150,7 +175,7 @@ public class InventoryDeathHandler : NetworkBehaviour
     // LOCAL CHARACTER CLEANUP
     // ==============================
 
-    private bool ClearLocalCharacterInventory()
+    private bool ClearLocalCharacterItems()
     {
         if (!IsOwner ||
             !playerStats.IsPermanentlyDead)
@@ -173,7 +198,7 @@ public class InventoryDeathHandler : NetworkBehaviour
 
         Debug.Log(
             "[InventoryDeath] Local character " +
-            "inventory cleared."
+            "inventory and equipment cleared."
         );
 
         return true;
@@ -196,10 +221,16 @@ public class InventoryDeathHandler : NetworkBehaviour
             character.inventorySave.slots?.Clear();
         }
 
+        if (character.equipmentSave != null)
+        {
+            character.equipmentSave.slots?.Clear();
+        }
+
         character.inventory?.Clear();
         character.equipment?.Clear();
 
         character.hasSavedResources = true;
+
         character.savedHealth = 0;
         character.savedMana = 0;
     }

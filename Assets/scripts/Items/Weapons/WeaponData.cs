@@ -34,7 +34,16 @@ public class WeaponData : EquipmentData
     [Min(0)] public int staminaCost;
     [Min(0)] public int manaCost;
 
-    [Header("Visuals")]
+    [Header("Equipment Visuals")]
+    public Sprite equippedSprite;
+
+    public Vector2 equippedOffset = Vector2.zero;
+
+    public float equippedRotation = 0f;
+
+    public Vector2 equippedScale = Vector2.one;
+
+    [Header("Combat Prefabs")]
     public GameObject weaponPrefab;
     public GameObject projectilePrefab;
 

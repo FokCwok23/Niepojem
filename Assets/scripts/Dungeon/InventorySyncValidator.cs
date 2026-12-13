@@ -8,10 +8,22 @@ public static class InventorySyncValidator
     public static string Calculate(
         PlayerInventory inventory)
     {
-        if (inventory == null)
+        if (inventory == null ||
+            !inventory.IsSpawned)
             return string.Empty;
 
-        int capacity = inventory.GetSyncedCapacity();
+        PlayerEquipment equipment =
+            inventory.GetComponent<PlayerEquipment>();
+
+        if (equipment == null ||
+            !equipment.IsSpawned ||
+            !equipment.IsEquipmentInitialized.Value ||
+            equipment.NetworkSlots.Count !=
+                PlayerEquipment.SlotCount)
+            return string.Empty;
+
+        int capacity =
+            inventory.GetSyncedCapacity();
 
         if (capacity <
             InventoryData.DefaultCapacity +
@@ -22,26 +34,37 @@ public static class InventorySyncValidator
         using (MemoryStream stream = new MemoryStream())
         {
             using (BinaryWriter writer = new BinaryWriter(
-                stream, Encoding.UTF8, true))
+                stream,
+                Encoding.UTF8,
+                true))
             {
+                // Inventory
+
                 writer.Write(capacity);
 
                 for (int i = 0; i < capacity; i++)
                 {
-                    InventorySlotNetworkData slot =
-                        inventory.GetSyncedSlot(i);
-
                     writer.Write(i);
-                    writer.Write(slot.IsEmpty);
 
-                    if (slot.IsEmpty)
-                        continue;
+                    WriteSlot(
+                        writer,
+                        inventory.GetSyncedSlot(i)
+                    );
+                }
 
-                    writer.Write(slot.InstanceId.ToString());
-                    writer.Write(slot.ItemId.ToString());
-                    writer.Write(slot.Amount);
-                    writer.Write(slot.Rarity);
-                    writer.Write(slot.UpgradeLevel);
+                // Equipment
+
+                writer.Write(PlayerEquipment.SlotCount);
+
+                foreach (EquipmentSlot slot
+                         in PlayerEquipment.GetAllSlots())
+                {
+                    writer.Write((int)slot);
+
+                    WriteSlot(
+                        writer,
+                        equipment.GetSyncedSlot(slot)
+                    );
                 }
 
                 writer.Flush();
@@ -59,6 +82,22 @@ public static class InventorySyncValidator
         }
     }
 
+    private static void WriteSlot(
+        BinaryWriter writer,
+        InventorySlotNetworkData slot)
+    {
+        writer.Write(slot.IsEmpty);
+
+        if (slot.IsEmpty)
+            return;
+
+        writer.Write(slot.InstanceId.ToString());
+        writer.Write(slot.ItemId.ToString());
+        writer.Write(slot.Amount);
+        writer.Write(slot.Rarity);
+        writer.Write(slot.UpgradeLevel);
+    }
+
     public static bool IsValidHash(string hash)
     {
         if (string.IsNullOrEmpty(hash) ||
@@ -68,10 +107,12 @@ public static class InventorySyncValidator
         foreach (char character in hash)
         {
             bool isNumber =
-                character >= '0' && character <= '9';
+                character >= '0' &&
+                character <= '9';
 
             bool isLetter =
-                character >= 'A' && character <= 'F';
+                character >= 'A' &&
+                character <= 'F';
 
             if (!isNumber && !isLetter)
                 return false;

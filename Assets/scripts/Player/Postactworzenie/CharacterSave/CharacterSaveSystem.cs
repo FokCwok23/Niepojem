@@ -208,20 +208,46 @@ public static class CharacterSaveSystem
                 character.isPermanentlyDead);
     }
 
-    private static bool ValidateInventory(
-        CharacterData character,
-        CharacterDatabase database)
-    {
-        return character != null &&
-               database != null &&
-               database.HasValidItemDatabase() &&
-               InventorySerializer.ValidateSaveStructure(
-                   character.inventorySave) &&
-               InventoryLoader.TryLoad(
-                   character.inventorySave,
-                   database.ItemDatabase,
-                   out _);
-    }
+private static bool ValidateInventory(
+    CharacterData character,
+    CharacterDatabase database)
+{
+    if (character == null ||
+        database == null ||
+        !database.HasValidItemDatabase())
+        return false;
+
+    ItemDatabase itemDatabase =
+        database.ItemDatabase;
+
+    if (!InventorySerializer.ValidateSaveStructure(
+        character.inventorySave))
+        return false;
+
+    if (!InventoryLoader.TryLoad(
+        character.inventorySave,
+        itemDatabase,
+        out _))
+        return false;
+
+    if (!EquipmentSerializer.ValidateSaveStructure(
+        character.equipmentSave))
+        return false;
+
+    if (!EquipmentSerializer.TryLoad(
+        character.equipmentSave,
+        itemDatabase,
+        out _))
+        return false;
+
+    if (!EquipmentSerializer.ValidateCombinedSave(
+        character.inventorySave,
+        character.equipmentSave,
+        itemDatabase))
+        return false;
+
+    return true;
+}
 
     // ==============================
     // DUNGEON ENTRY
