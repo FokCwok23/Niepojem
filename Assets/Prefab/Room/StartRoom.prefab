@@ -1129,6 +1129,7 @@ Transform:
   - {fileID: 3503502931838928548}
   - {fileID: 2711095749412276083}
   - {fileID: 469613244601714009}
+  - {fileID: 245519718188553365}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1326675860484178723
@@ -2221,3 +2222,65 @@ TilemapCollider2D:
   m_MaximumTileChangeCount: 1000
   m_ExtrusionFactor: 0
   m_UseDelaunayMesh: 0
+--- !u!1001 &6251925453080632401
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1685167092553580023}
+    m_Modifications:
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 20.454382
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -2.4972491
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7196737796862330227, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+      propertyPath: m_Name
+      value: Boar
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+--- !u!4 &245519718188553365 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6173045243393575108, guid: 214dd3a8bc9d9464c97d56588013426b, type: 3}
+  m_PrefabInstance: {fileID: 6251925453080632401}
+  m_PrefabAsset: {fileID: 0}
