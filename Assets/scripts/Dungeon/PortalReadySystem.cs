@@ -111,7 +111,7 @@ public class PortalReadySystem : NetworkBehaviour
         if (Keyboard.current == null)
             return;
 
-        if (!Keyboard.current.eKey.wasPressedThisFrame)
+        if (!Keyboard.current.wKey.wasPressedThisFrame)
             return;
 
         var manager = NetworkManager.Singleton;

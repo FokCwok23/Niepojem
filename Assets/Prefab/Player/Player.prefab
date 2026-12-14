@@ -1828,7 +1828,7 @@ MonoBehaviour:
   reviveDuration: 5
   reviveRange: 2
   reviveHealthPercentage: 0.25
-  reviveKey: 101
+  reviveKey: 119
   IsReviving:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0

@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6891306218952945492}
-  - component: {fileID: 8376093492031743723}
   - component: {fileID: 5064905066963571783}
   - component: {fileID: 8318028853312941137}
   - component: {fileID: 912678097963944170}
@@ -36,33 +35,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 6173045243393575108}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!50 &8376093492031743723
-Rigidbody2D:
-  serializedVersion: 5
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1039542946434983995}
-  m_BodyType: 0
-  m_Simulated: 1
-  m_UseFullKinematicContacts: 0
-  m_UseAutoMass: 0
-  m_Mass: 1
-  m_LinearDamping: 0
-  m_AngularDamping: 0.05
-  m_GravityScale: 1
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_Interpolate: 0
-  m_SleepingMode: 1
-  m_CollisionDetection: 0
-  m_Constraints: 4
 --- !u!95 &5064905066963571783
 Animator:
   serializedVersion: 7
@@ -169,6 +141,14 @@ MonoBehaviour:
       ParameterType: 4
     - name: IsCharging
       NameHash: -559571433
+      Synchronize: 1
+      ParameterType: 4
+    - name: IsDead
+      NameHash: 1270110494
+      Synchronize: 1
+      ParameterType: 4
+    - name: IsStunned
+      NameHash: -826361734
       Synchronize: 1
       ParameterType: 4
   AnimatorParametersExpanded: 0
@@ -465,7 +445,7 @@ MonoBehaviour:
   contactDamageInterval: 1
   contactDamageType: 0
   visual: {fileID: 6891306218952945492}
-  shakeAmount: 0.03
+  shakeAmount: 0.01
   animator: {fileID: 5064905066963571783}
   alwaysDrawGizmos: 1
 --- !u!114 &8625589886103874045
