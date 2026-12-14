@@ -9,7 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4932704337153450533}
-  - component: {fileID: 4921923482410579956}
+  - component: {fileID: 6929756616835916577}
   m_Layer: 0
   m_Name: Square
   m_TagString: Untagged
@@ -32,7 +32,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 5926495142480848890}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!212 &4921923482410579956
+--- !u!212 &6929756616835916577
 SpriteRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -75,8 +75,8 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 1881747527
   m_SortingLayer: 2
-  m_SortingOrder: 1
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
+  m_SortingOrder: 0
+  m_Sprite: {fileID: 7482667652216324306, guid: 48e93eef0688c4a259cb0eddcd8661f7, type: 3}
   m_Color: {r: 0.06666667, g: 0.05490196, b: 0.050980393, a: 1}
   m_FlipX: 0
   m_FlipY: 0
