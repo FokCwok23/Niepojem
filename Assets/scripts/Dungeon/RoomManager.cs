@@ -100,9 +100,13 @@ public class RoomManager : NetworkBehaviour
     private float corridorHeight = 10f;
 
     [Header("Black Room Filler")]
-    [SerializeField] private bool generateBlackRooms = true;
-    [SerializeField] private GameObject blackRoomPrefab;
-    [SerializeField, Min(0)] private int blackBorderSize = 4;
+[SerializeField] private bool generateBlackRooms = true;
+
+[SerializeField]
+private BlackFillerGenerator blackFillerGenerator;
+
+[SerializeField, Min(0)]
+private int blackBorderSize = 4;
     private GameObject blackRoomRoot;
 [SerializeField, Min(0f)]
 private float blackRoomOverlap = 0.1f;
@@ -179,15 +183,15 @@ private float blackRoomOverlap = 0.1f;
         }
     }
 
-    public override void OnNetworkDespawn()
+public override void OnNetworkDespawn()
+{
+    layoutJson.OnValueChanged -= OnLayoutChanged;
+
+    if (blackFillerGenerator != null)
     {
-        layoutJson.OnValueChanged -= OnLayoutChanged;
-        if (blackRoomRoot != null)
-        {
-            blackRoomRoot.SetActive(false);
-            Destroy(blackRoomRoot);
-        }
+        blackFillerGenerator.Clear();
     }
+}
 
     // ==========================================
     // CREATE MAP PIECE
@@ -1079,53 +1083,33 @@ private float blackRoomOverlap = 0.1f;
     // ==========================================
 
     private void GenerateBlackRooms()
+{
+    if (blackFillerGenerator == null)
     {
-        if (blackRoomRoot != null)
-        {
-            blackRoomRoot.SetActive(false);
-            Destroy(blackRoomRoot);
-        }
+        Debug.LogWarning(
+            "[RoomManager] Missing BlackFillerGenerator!"
+        );
 
-        if (!generateBlackRooms || roomGrid == null)
-            return;
-
-        if (blackRoomPrefab == null)
-        {
-            Debug.LogWarning("[RoomManager] Missing Black Room Prefab!");
-            return;
-        }
-
-        blackRoomRoot = new GameObject("BlackRoomFiller");
-        blackRoomRoot.transform.SetParent(transform, false);
-        blackRoomRoot.transform.position = Vector3.zero;
-
-        int border = Mathf.Max(0, blackBorderSize);
-        for (int x = -border; x < gridSizeX + border; x++)
-        {
-            for (int y = -border; y < gridSizeY + border; y++)
-            {
-                Vector2Int index = new Vector2Int(x, y);
-                if (IsInsideGrid(index) && roomGrid[x, y] != EMPTY)
-                    continue;
-
-                bool roomColumn = (x - startingRoomIndex.x) % 2 == 0;
-                bool roomRow = (y - startingRoomIndex.y) % 2 == 0;
-                float width = roomColumn ? roomWidth : corridorWidth;
-                float height = roomRow ? roomHeight : corridorHeight;
-
-                GameObject filler = Instantiate(blackRoomPrefab,
-                    GetPositionFromGridIndex(index), Quaternion.identity,
-                    blackRoomRoot.transform);
-                filler.name = $"BlackRoom_{x}_{y}";
-                // Prefab: centered Square sprite, native size 1 x 1.
-                filler.transform.localScale = new Vector3(
-    width + 0.1f,
-    height + 0.1f,
-    1f
-);
-            }
-        }
+        return;
     }
+
+    blackFillerGenerator.Clear();
+
+    if (!generateBlackRooms || roomGrid == null)
+        return;
+
+    blackFillerGenerator.Generate(
+        roomGrid,
+        gridSizeX,
+        gridSizeY,
+        startingRoomIndex,
+        roomWidth,
+        roomHeight,
+        corridorWidth,
+        corridorHeight,
+        blackBorderSize
+    );
+}
 
     private void OnDrawGizmos()
     {
