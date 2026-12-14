@@ -56,6 +56,13 @@ public class PlayerMovement : NetworkBehaviour
 
     public bool IsGrounded => isGrounded;
 
+    // Ustawiane przez PlayerDash - blokuje normalny ruch na czas dasha
+    public bool IsDashLocked { get; set; }
+    public event System.Action OnJumped;
+    public event System.Action<float> OnLanded;   // argument = prędkość uderzenia
+    private float lastVelocityY;
+    public void SetFacingRight(bool right) => facingRight = right;
+
     private bool jumpRequestPending;
 
     private void Awake()
@@ -90,6 +97,14 @@ public class PlayerMovement : NetworkBehaviour
             return;
         }
 
+        // Podczas dasha nie obsługujemy skoków ani ground checku
+        if (IsDashLocked)
+        {
+            jumpBufferCounter = 0f;
+            wasGrounded = false; // po dashu lądowanie znowu zresetuje extra jumpy
+            return;
+        }
+
         moveInput = Input.GetAxisRaw("Horizontal");
 
         // Ground check
@@ -105,6 +120,7 @@ public class PlayerMovement : NetworkBehaviour
         if (isGrounded && !wasGrounded)
         {
             extraJumpsLeft = extraJumps;
+            OnLanded?.Invoke(Mathf.Abs(lastVelocityY));
         }
 
         // Coyote time
@@ -154,7 +170,7 @@ public class PlayerMovement : NetworkBehaviour
                 rb.linearVelocity.y * jumpCutMultiplier
             );
         }
-
+        lastVelocityY = rb.linearVelocity.y;
         wasGrounded = isGrounded;
     }
 
@@ -187,6 +203,10 @@ public class PlayerMovement : NetworkBehaviour
             if (Input.GetKeyDown(attackKey))
                 sword.TryAttack();
         }
+
+        // Podczas dasha ruch i grawitację przejmuje PlayerDash
+        if (IsDashLocked)
+            return;
 
         HandleHorizontalMovement();
         HandleGravity();
@@ -320,6 +340,7 @@ public class PlayerMovement : NetworkBehaviour
 
         jumpBufferCounter = 0f;
         isGrounded = false;
+        OnJumped?.Invoke();
     }
 
     private void HandleHorizontalMovement()

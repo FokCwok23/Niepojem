@@ -55,15 +55,21 @@ public class InteractableObject : NetworkBehaviour
 
     private IEnumerator DestroyAfterDelay()
     {
-        yield return new WaitForSeconds(destroyDelay);
+    yield return new WaitForSeconds(destroyDelay);
 
-        if (IsServer && NetworkObject.IsSpawned)
-        {
-            // Drop itemu na końcu niszczenia.
-            if (breakableLoot != null)
-                breakableLoot.FinishBreaking();
+    if (!IsServer || !NetworkObject.IsSpawned)
+        yield break;
 
-            NetworkObject.Despawn(true);
-        }
+    try
+    {
+        if (breakableLoot != null)
+            breakableLoot.FinishBreaking();
+    }
+    catch (System.Exception e)
+    {
+        Debug.LogException(e);
+    }
+
+    NetworkObject.Despawn(true);
     }
 }
