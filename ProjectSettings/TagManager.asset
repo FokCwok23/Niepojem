@@ -41,6 +41,15 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: background
+    uniqueID: 1454638929
+    locked: 0
+  - name: blackfiller
+    uniqueID: 1881747527
+    locked: 0
+  - name: terrain
+    uniqueID: 10229771
+    locked: 0
   m_RenderingLayers:
   - Default
   - Background

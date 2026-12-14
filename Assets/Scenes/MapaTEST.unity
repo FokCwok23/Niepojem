@@ -652,29 +652,41 @@ PrefabInstance:
       value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: blackRoomPrefab
+      value: 
+      objectReference: {fileID: 8274019759836045135, guid: d1b8190c7c3ba5d4892a175570c0b7b6, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: blackRoomOverlap
+      value: 0.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: startingRoomPrefab
       value: 
-      objectReference: {fileID: 5927396610951683096, guid: 9e2c28fe59182de4cb246dc915f0f3b5, type: 3}
+      objectReference: {fileID: 5927396610951683096, guid: deabc8d2bb089b7408852e8ff3d497e6, type: 3}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: roomPrefabs.Array.size
-      value: 1
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: verticalCorridorPrefab
       value: 
-      objectReference: {fileID: 5927396610951683096, guid: e0d320b3bcc26e94aa4af5d79034371d, type: 3}
+      objectReference: {fileID: 5927396610951683096, guid: 7ac4abc02e8ccb547bed0669a2581d61, type: 3}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: horizontalCorridorPrefab
       value: 
-      objectReference: {fileID: 5927396610951683096, guid: 3f5061482369e8d4a9f6955f537ab98a, type: 3}
+      objectReference: {fileID: 5927396610951683096, guid: d2995b1040f49334898adbc9d75cae81, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: 'roomPrefabs.Array.data[0]'
+      value: 
+      objectReference: {fileID: 5927396610951683096, guid: dd629133550d67c44a575910ce16287b, type: 3}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: 'roomPrefabs.Array.data[1]'
       value: 
-      objectReference: {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
+      objectReference: {fileID: 5927396610951683096, guid: 065dc5340ca39ae41b38ecd9d3409b38, type: 3}
     - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: 'roomPrefabs.Array.data[2]'
       value: 
-      objectReference: {fileID: 5927396610951683096, guid: 6e9130efec42f6a48b9d3dfa13dd4f8a, type: 3}
+      objectReference: {fileID: 5927396610951683096, guid: c03cc9b29564f034094d3e6c5b392df8, type: 3}
     - target: {fileID: 6197294345033554775, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.68327516
@@ -1191,8 +1203,14 @@ MonoBehaviour:
   cameraTransform: {fileID: 0}
   parallaxX: 0.8
   parallaxY: 0
-  verticalOffset: 2
   recyclePadding: 1
+  referenceCameraSize: 5
+  zoomedOutCameraSize: 7.75
+  offsetAtReferenceSize: 0
+  offsetAtZoomedOutSize: 0
+  scaleWithCameraSize: 1
+  extraZoomScalePadding: 0.05
+  targetCamera: {fileID: 0}
 --- !u!1 &392336222
 GameObject:
   m_ObjectHideFlags: 0
@@ -1859,8 +1877,14 @@ MonoBehaviour:
   cameraTransform: {fileID: 0}
   parallaxX: 0.25
   parallaxY: 0
-  verticalOffset: 2
   recyclePadding: 1
+  referenceCameraSize: 5
+  zoomedOutCameraSize: 7.75
+  offsetAtReferenceSize: 0
+  offsetAtZoomedOutSize: 0
+  scaleWithCameraSize: 1
+  extraZoomScalePadding: 0.05
+  targetCamera: {fileID: 0}
 --- !u!1 &648299138
 GameObject:
   m_ObjectHideFlags: 0
@@ -2042,8 +2066,14 @@ MonoBehaviour:
   cameraTransform: {fileID: 0}
   parallaxX: 0.55
   parallaxY: 0
-  verticalOffset: 2
   recyclePadding: 1
+  referenceCameraSize: 5
+  zoomedOutCameraSize: 7.75
+  offsetAtReferenceSize: 0
+  offsetAtZoomedOutSize: 0
+  scaleWithCameraSize: 1
+  extraZoomScalePadding: 0.05
+  targetCamera: {fileID: 0}
 --- !u!1 &886042788
 GameObject:
   m_ObjectHideFlags: 0
@@ -2289,8 +2319,14 @@ MonoBehaviour:
   cameraTransform: {fileID: 0}
   parallaxX: 0.05
   parallaxY: 0
-  verticalOffset: 2
   recyclePadding: 1
+  referenceCameraSize: 5
+  zoomedOutCameraSize: 7.75
+  offsetAtReferenceSize: 0
+  offsetAtZoomedOutSize: 0
+  scaleWithCameraSize: 1
+  extraZoomScalePadding: 0.05
+  targetCamera: {fileID: 0}
 --- !u!1001 &1146012738
 PrefabInstance:
   m_ObjectHideFlags: 0
