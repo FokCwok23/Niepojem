@@ -108,8 +108,7 @@ private BlackFillerGenerator blackFillerGenerator;
 [SerializeField, Min(0)]
 private int blackBorderSize = 4;
     private GameObject blackRoomRoot;
-[SerializeField, Min(0f)]
-private float blackRoomOverlap = 0.1f;
+
     private const int EMPTY = 0;
     private const int ROOM = 1;
     private const int CORRIDOR = 2;

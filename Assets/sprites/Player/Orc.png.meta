@@ -1,28 +1,28 @@
 fileFormatVersion: 2
-guid: 4baf9713b315d8a479353c76bb20de8c
+guid: ce24a4a52ce4588438dc67a163e14922
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 2690980070237103029
-    second: player0_0
+      213: -747262651025688622
+    second: Orc 1_0
   - first:
-      213: 322532691053147229
-    second: player0_1
+      213: 4663638054452519090
+    second: Orc 1_1
   - first:
-      213: 7305810320718718449
-    second: player0_2
+      213: -2383712690682338065
+    second: Orc 1_2
   - first:
-      213: 4292243860130322958
-    second: player0_3
+      213: 7711707836527390842
+    second: Orc 1_3
   - first:
-      213: -1287966951982001927
-    second: player0_4
+      213: -6860725407499302255
+    second: Orc 1_4
   - first:
-      213: 6666226178856318962
-    second: player0_5
+      213: 396352697367137628
+    second: Orc 1_5
   - first:
-      213: 3494727080987106496
-    second: player0_6
+      213: 5478079372358028236
+    second: Orc 1_6
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -55,7 +55,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 0
+    filterMode: 1
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -102,7 +102,33 @@ TextureImporter:
     androidETC2FallbackOverride: 0
     forceMaximumCompressionQuality_BC6H_BC7: 0
   - serializedVersion: 4
+    buildTarget: Win64
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
     buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
@@ -118,56 +144,12 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Orc_0
+      name: Orc 1_0
       rect:
         serializedVersion: 2
-        x: 11
+        x: 10
         y: 0
-        width: 9
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 802644d8b9cd9ea408f8a0fb141e29ef
-      internalID: 1610393258
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Orc_1
-      rect:
-        serializedVersion: 2
-        x: 43
-        y: 0
-        width: 9
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 7344b4e99f8a7b348ab40032fb601559
-      internalID: 857553797
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Orc_2
-      rect:
-        serializedVersion: 2
-        x: 75
-        y: 0
-        width: 9
+        width: 11
         height: 19
       alignment: 0
       pivot: {x: 0, y: 0}
@@ -175,65 +157,21 @@ TextureImporter:
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: 0
+      tessellationDetail: -1
       bones: []
-      spriteID: f22f15dafdc272e48936c267646d53ce
-      internalID: -2008411198
+      spriteID: 2d772bbf39031a5f0800000000000000
+      internalID: -747262651025688622
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Orc_3
+      name: Orc 1_1
       rect:
         serializedVersion: 2
-        x: 106
+        x: 42
         y: 0
         width: 11
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 76926c3445e7071409e5ba392fc09149
-      internalID: -591872539
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Orc_4
-      rect:
-        serializedVersion: 2
-        x: 138
-        y: 0
-        width: 11
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: 1e86db31876b90240afd70eb6b68312b
-      internalID: 1968197323
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: Orc_5
-      rect:
-        serializedVersion: 2
-        x: 171
-        y: 0
-        width: 9
         height: 18
       alignment: 0
       pivot: {x: 0, y: 0}
@@ -241,21 +179,87 @@ TextureImporter:
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: 0
+      tessellationDetail: -1
       bones: []
-      spriteID: 37d714bcb2c9d684eb8c6ec55b18efd4
-      internalID: 1961410559
+      spriteID: 2b0e2acf91298b040800000000000000
+      internalID: 4663638054452519090
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Orc_6
+      name: Orc 1_2
       rect:
         serializedVersion: 2
-        x: 202
+        x: 74
         y: 0
-        width: 12
+        width: 11
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fe4e941ffe95beed0800000000000000
+      internalID: -2383712690682338065
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Orc 1_3
+      rect:
+        serializedVersion: 2
+        x: 105
+        y: 0
+        width: 13
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a70bfcf3b6d750b60800000000000000
+      internalID: 7711707836527390842
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Orc 1_4
+      rect:
+        serializedVersion: 2
+        x: 137
+        y: 0
+        width: 13
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 19ac180779ec9c0a0800000000000000
+      internalID: -6860725407499302255
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Orc 1_5
+      rect:
+        serializedVersion: 2
+        x: 170
+        y: 0
+        width: 11
         height: 19
       alignment: 0
       pivot: {x: 0, y: 0}
@@ -263,10 +267,32 @@ TextureImporter:
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: 0
+      tessellationDetail: -1
       bones: []
-      spriteID: 7d83e474bd03d7845bb3624f954b3c8e
-      internalID: 448170328
+      spriteID: c5d0654ada0208500800000000000000
+      internalID: 396352697367137628
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Orc 1_6
+      rect:
+        serializedVersion: 2
+        x: 201
+        y: 0
+        width: 14
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccb8bc04a2c060c40800000000000000
+      internalID: 5478079372358028236
       vertices: []
       indices: 
       edges: []
@@ -275,7 +301,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 8dbda34a87887f8479519cbbebb18a84
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -285,13 +311,13 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Orc_0: 1610393258
-      Orc_1: 857553797
-      Orc_2: -2008411198
-      Orc_3: -591872539
-      Orc_4: 1968197323
-      Orc_5: 1961410559
-      Orc_6: 448170328
+      Orc 1_0: -747262651025688622
+      Orc 1_1: 4663638054452519090
+      Orc 1_2: -2383712690682338065
+      Orc 1_3: 7711707836527390842
+      Orc 1_4: -6860725407499302255
+      Orc 1_5: 396352697367137628
+      Orc 1_6: 5478079372358028236
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
