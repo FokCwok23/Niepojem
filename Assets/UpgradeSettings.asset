@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 403a844e4572e6841b22d8e4c533f35e, type: 3}
+  m_Name: UpgradeSettings
+  m_EditorClassIdentifier: 
+  levels:
+  - currentLevel: 0
+    successChance: 100
+    downgradeChance: 0
+    baseMaterialCost: 5
+  - currentLevel: 1
+    successChance: 100
+    downgradeChance: 0
+    baseMaterialCost: 10
+  - currentLevel: 2
+    successChance: 90
+    downgradeChance: 0
+    baseMaterialCost: 15
+  - currentLevel: 3
+    successChance: 80
+    downgradeChance: 0
+    baseMaterialCost: 20
+  - currentLevel: 4
+    successChance: 70
+    downgradeChance: 5
+    baseMaterialCost: 30
+  - currentLevel: 5
+    successChance: 60
+    downgradeChance: 10
+    baseMaterialCost: 40
+  - currentLevel: 6
+    successChance: 50
+    downgradeChance: 15
+    baseMaterialCost: 55
+  - currentLevel: 7
+    successChance: 40
+    downgradeChance: 20
+    baseMaterialCost: 75
+  - currentLevel: 8
+    successChance: 30
+    downgradeChance: 25
+    baseMaterialCost: 100
+  - currentLevel: 9
+    successChance: 20
+    downgradeChance: 30
+    baseMaterialCost: 150
+  stationBonuses:
+  - stationLevel: 1
+    successBonus: 0
+    downgradeReduction: 0
+  - stationLevel: 2
+    successBonus: 10
+    downgradeReduction: 10
+  - stationLevel: 3
+    successBonus: 20
+    downgradeReduction: 20

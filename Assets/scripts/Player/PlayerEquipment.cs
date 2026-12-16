@@ -5,7 +5,7 @@ using Unity.Netcode;
 [RequireComponent(typeof(PlayerInventory))]
 [RequireComponent(typeof(PlayerStats))]
 [RequireComponent(typeof(InventoryTransitionLock))]
-public class PlayerEquipment : NetworkBehaviour
+public partial class PlayerEquipment : NetworkBehaviour
 {
     [Header("Database")]
     [SerializeField] private ItemDatabase database;

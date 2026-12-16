@@ -10,31 +10,31 @@ public static class AlchemyProductionPlanner
         int quantity,
         bool highestQualityFirst,
         out int[] consumption,
-        out int resultAmount)
+        out int resultAmount,
+        CraftingStationLevel stationLevel =
+            CraftingStationLevel.Level0)
     {
         consumption = null;
         resultAmount = 0;
 
-        if (recipe == null ||
-            !recipe.IsValidRecipe())
+        if (recipe == null || !recipe.IsValidRecipe())
             return AlchemyResult.InvalidRecipe;
 
-        if (quantity < 1 ||
-            quantity > MaxBatch)
+        if (!CraftingStationBonuses.IsValidLevel(stationLevel))
+            return AlchemyResult.InvalidStation;
+
+        if (quantity < 1 || quantity > MaxBatch)
             return AlchemyResult.InvalidQuantity;
 
         if (slots == null)
             return AlchemyResult.InvalidPlayer;
 
         consumption = new int[slots.Length];
-
         int[] consumedByQuality = new int[4];
 
-        foreach (AlchemyIngredient ingredient
-                 in recipe.ingredients)
+        foreach (AlchemyIngredient ingredient in recipe.ingredients)
         {
-            int remaining =
-                ingredient.amount * quantity;
+            int remaining = ingredient.amount * quantity;
 
             for (int step = 0; step < 4; step++)
             {
@@ -54,21 +54,15 @@ public static class AlchemyProductionPlanner
                         slot.Quality != quality)
                         continue;
 
-                    int available =
-                        slot.Amount - consumption[i];
+                    int available = slot.Amount - consumption[i];
 
                     if (available <= 0)
                         continue;
 
-                    int taken = Math.Min(
-                        available,
-                        remaining
-                    );
+                    int taken = Math.Min(available, remaining);
 
                     consumption[i] += taken;
-
                     consumedByQuality[quality] += taken;
-
                     remaining -= taken;
                 }
 
@@ -79,14 +73,19 @@ public static class AlchemyProductionPlanner
             if (remaining > 0)
             {
                 consumption = null;
-
                 return AlchemyResult.NotEnoughMaterials;
             }
         }
 
+        int baseYield =
+            CraftingStationBonuses.GetAlchemyRecipeYield(
+                stationLevel,
+                recipe.resultAmount
+            );
+
         resultAmount =
             AlchemyYieldCalculator.CalculateResult(
-                recipe.resultAmount * quantity,
+                baseYield * quantity,
                 consumedByQuality
             );
 
@@ -107,8 +106,7 @@ public static class AlchemyProductionPlanner
 
         int maximum = MaxBatch;
 
-        foreach (AlchemyIngredient ingredient
-                 in recipe.ingredients)
+        foreach (AlchemyIngredient ingredient in recipe.ingredients)
         {
             long available = 0;
 

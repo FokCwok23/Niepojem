@@ -5,11 +5,11 @@ using Unity.Netcode;
 using Unity.Collections;
 
 [RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(CraftingStationState))]
 public class AlchemyTable : NetworkBehaviour
 {
     [Header("References")]
-    [SerializeField]
-    private AlchemyDatabase database;
+    [SerializeField] private AlchemyDatabase database;
 
     [Header("Settings")]
     [SerializeField, Min(0.5f)]
@@ -22,12 +22,41 @@ public class AlchemyTable : NetworkBehaviour
 
     public float InteractionRange => interactionRange;
 
+    public CraftingStationState StationState =>
+        GetComponent<CraftingStationState>();
+
+    public CraftingStationLevel CurrentLevel =>
+        StationState != null
+            ? StationState.Level
+            : CraftingStationLevel.Level0;
+
+    public bool CanUse =>
+        CraftingStationAccess.CanUse(
+            this,
+            CraftingStationType.AlchemyTable
+        );
+
     public event Action<AlchemyResult, string, int>
         OnBrewingCompleted;
 
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        if (IsServer && NetworkManager != null)
+            NetworkManager.OnClientDisconnectCallback +=
+                HandleDisconnect;
+    }
+
+    private void HandleDisconnect(ulong clientId)
+    {
+        lastRequestTimes.Remove(clientId);
+    }
+
     public bool IsInRange(Transform player)
     {
-        return player != null &&
+        return CanUse &&
+            player != null &&
             player.gameObject.scene == gameObject.scene &&
             Vector2.Distance(
                 player.position,
@@ -42,9 +71,18 @@ public class AlchemyTable : NetworkBehaviour
     {
         if (!IsSpawned ||
             !IsClient ||
+            !CanUse ||
             !ItemDatabase.IsValidItemId(recipeId) ||
             quantity < 1 ||
             quantity > AlchemyProductionPlanner.MaxBatch)
+            return false;
+
+        NetworkObject player =
+            NetworkManager.Singleton?.LocalClient?.PlayerObject;
+
+        if (player == null ||
+            !player.IsOwner ||
+            !IsInRange(player.transform))
             return false;
 
         BrewRpc(
@@ -68,24 +106,21 @@ public class AlchemyTable : NetworkBehaviour
         if (!IsServer || !IsSpawned)
             return;
 
-        NetworkManager manager =
-            NetworkManager.Singleton;
+        NetworkManager manager = NetworkManager.Singleton;
 
         if (manager == null ||
             !manager.IsListening ||
             manager.ShutdownInProgress)
             return;
 
-        ulong senderId =
-            rpcParams.Receive.SenderClientId;
+        ulong senderId = rpcParams.Receive.SenderClientId;
 
         if (!manager.ConnectedClients.TryGetValue(
             senderId,
             out NetworkClient client))
             return;
 
-        double now =
-            Time.realtimeSinceStartupAsDouble;
+        double now = Time.realtimeSinceStartupAsDouble;
 
         if (lastRequestTimes.TryGetValue(
                 senderId,
@@ -101,26 +136,21 @@ public class AlchemyTable : NetworkBehaviour
             !player.IsSpawned ||
             player.OwnerClientId != senderId)
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidPlayer
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidPlayer);
             return;
         }
 
-        if (!IsInRange(player.transform))
+        if (!IsInRange(player.transform) ||
+            !CraftingStationAccess.TryGetLevel(
+                this,
+                CraftingStationType.AlchemyTable,
+                out CraftingStationLevel stationLevel))
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidStation
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidStation);
             return;
         }
 
-        PlayerStats stats =
-            player.GetComponent<PlayerStats>();
+        PlayerStats stats = player.GetComponent<PlayerStats>();
 
         PlayerInventory inventory =
             player.GetComponent<PlayerInventory>();
@@ -129,45 +159,29 @@ public class AlchemyTable : NetworkBehaviour
             inventory == null ||
             !stats.IsSpawned ||
             !stats.IsInitialized.Value ||
+            !stats.IsAlive ||
             stats.CurrentHealth.Value <= 0)
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidPlayer
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidPlayer);
             return;
         }
 
         if (!inventory.CanModifyInventory)
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InventoryLocked
-            );
-
+            SendResult(senderId, AlchemyResult.InventoryLocked);
             return;
         }
 
-        if (database == null ||
-            !database.IsDatabaseValid())
+        if (database == null || !database.IsDatabaseValid())
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidDatabase
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidDatabase);
             return;
         }
 
         if (quantity < 1 ||
             quantity > AlchemyProductionPlanner.MaxBatch)
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidQuantity
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidQuantity);
             return;
         }
 
@@ -176,11 +190,7 @@ public class AlchemyTable : NetworkBehaviour
 
         if (recipe == null)
         {
-            SendResult(
-                senderId,
-                AlchemyResult.InvalidRecipe
-            );
-
+            SendResult(senderId, AlchemyResult.InvalidRecipe);
             return;
         }
 
@@ -190,7 +200,8 @@ public class AlchemyTable : NetworkBehaviour
                 database,
                 quantity,
                 highestQualityFirst,
-                out int producedAmount
+                out int producedAmount,
+                stationLevel
             );
 
         SendResult(
@@ -238,6 +249,12 @@ public class AlchemyTable : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        if (IsServer && NetworkManager != null)
+            NetworkManager.OnClientDisconnectCallback -=
+                HandleDisconnect;
+
         lastRequestTimes.Clear();
+
+        base.OnNetworkDespawn();
     }
 }

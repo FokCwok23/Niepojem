@@ -4,6 +4,10 @@ using UnityEngine.UI;
 using Unity.Netcode;
 using TMPro;
 
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
 public class EssenceExtractorUI : MonoBehaviour
 {
     [Header("Main Panel")]
@@ -94,13 +98,7 @@ public class EssenceExtractorUI : MonoBehaviour
         if (!isOpen)
             return;
 
-        if (!CanInteract())
-        {
-            Close();
-            return;
-        }
-
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (!CanInteract() || EscapePressed())
         {
             Close();
             return;
@@ -113,10 +111,21 @@ public class EssenceExtractorUI : MonoBehaviour
         }
     }
 
+    private bool EscapePressed()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return Keyboard.current != null &&
+            Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.Escape);
+#endif
+    }
+
     public void Open(EssenceExtractor target)
     {
         if (target == null ||
             !target.IsSpawned ||
+            !target.CanUse ||
             target.Database == null)
             return;
 
@@ -135,6 +144,9 @@ public class EssenceExtractorUI : MonoBehaviour
             !player.IsSpawned ||
             !player.IsOwner)
             return;
+
+        if (isOpen)
+            Close();
 
         extractor = target;
 
@@ -182,6 +194,7 @@ public class EssenceExtractorUI : MonoBehaviour
     {
         return extractor != null &&
             extractor.IsSpawned &&
+            extractor.CanUse &&
             inventory != null &&
             inventory.IsSpawned &&
             inventory.IsOwner &&
@@ -324,6 +337,7 @@ public class EssenceExtractorUI : MonoBehaviour
     {
         if (!CanInteract() ||
             selectedEssence == null ||
+            quantity < 1 ||
             quantity > GetMaxQuantity())
             return;
 
@@ -332,6 +346,8 @@ public class EssenceExtractorUI : MonoBehaviour
             selectedQuality,
             quantity
         );
+
+        Refresh();
     }
 
     private void Refresh()
@@ -360,12 +376,15 @@ public class EssenceExtractorUI : MonoBehaviour
             Mathf.Max(1, maximum)
         );
 
-        int required =
-            quantity *
-            selectedEssence.RequiredMaterialAmount;
+        int unitCost = extractor.MaterialCost;
+        int required = quantity * unitCost;
 
         if (essenceName != null)
-            essenceName.text = selectedEssence.itemName;
+        {
+            essenceName.text =
+                selectedEssence.itemName +
+                $" | Station Lv. {(int)extractor.CurrentLevel}";
+        }
 
         if (tierText != null)
             tierText.text = "T" + selectedEssence.TierLevel;

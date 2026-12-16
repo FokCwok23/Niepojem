@@ -4,6 +4,10 @@ using UnityEngine.UI;
 using Unity.Netcode;
 using TMPro;
 
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
 public class AlchemyUI : MonoBehaviour
 {
     [Header("Main Panel")]
@@ -100,13 +104,7 @@ public class AlchemyUI : MonoBehaviour
         if (!isOpen)
             return;
 
-        if (!CanInteract())
-        {
-            Close();
-            return;
-        }
-
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (!CanInteract() || EscapePressed())
         {
             Close();
             return;
@@ -135,10 +133,21 @@ public class AlchemyUI : MonoBehaviour
         }
     }
 
+    private bool EscapePressed()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return Keyboard.current != null &&
+            Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.Escape);
+#endif
+    }
+
     public bool Open(AlchemyTable table)
     {
         if (table == null ||
             !table.IsSpawned ||
+            !table.CanUse ||
             table.Database == null ||
             !table.Database.IsDatabaseValid())
             return false;
@@ -227,6 +236,7 @@ public class AlchemyUI : MonoBehaviour
     {
         if (currentTable == null ||
             !currentTable.IsSpawned ||
+            !currentTable.CanUse ||
             playerInventory == null ||
             !playerInventory.IsSpawned ||
             !playerInventory.IsOwner ||
@@ -234,6 +244,7 @@ public class AlchemyUI : MonoBehaviour
             playerStats == null ||
             !playerStats.IsSpawned ||
             !playerStats.IsInitialized.Value ||
+            !playerStats.IsAlive ||
             playerStats.CurrentHealth.Value <= 0)
             return false;
 
@@ -475,13 +486,18 @@ public class AlchemyUI : MonoBehaviour
 
     public void Refresh()
     {
-        if (!isOpen || selectedRecipe == null)
+        if (!isOpen ||
+            selectedRecipe == null ||
+            !CanInteract())
         {
             if (brewButton != null)
                 brewButton.interactable = false;
 
             return;
         }
+
+        CraftingStationLevel stationLevel =
+            currentTable.CurrentLevel;
 
         InventorySlotNetworkData[] slots =
             GetInventorySnapshot();
@@ -500,6 +516,13 @@ public class AlchemyUI : MonoBehaviour
 
         if (quantityText != null)
             quantityText.text = quantity.ToString();
+
+        if (potionName != null)
+        {
+            potionName.text =
+                selectedRecipe.resultItem.itemName +
+                $" | Station Lv. {(int)stationLevel}";
+        }
 
         for (int i = 0;
              i < ingredientSlots.Count &&
@@ -531,16 +554,22 @@ public class AlchemyUI : MonoBehaviour
                 quantity,
                 HighestQualityFirst,
                 out int[] consumption,
-                out int outputAmount
+                out int outputAmount,
+                stationLevel
             );
 
         bool canBrew =
             planning == AlchemyResult.Success;
 
-        int baseAmount =
-            selectedRecipe.resultAmount * quantity;
+        int baseYield =
+            CraftingStationBonuses.GetAlchemyRecipeYield(
+                stationLevel,
+                selectedRecipe.resultAmount
+            );
 
-        int bonus =
+        int baseAmount = baseYield * quantity;
+
+        int qualityBonus =
             Mathf.Max(0, outputAmount - baseAmount);
 
         if (resultText != null)
@@ -548,7 +577,7 @@ public class AlchemyUI : MonoBehaviour
             resultText.text = canBrew
                 ? outputAmount + " x " +
                   selectedRecipe.resultItem.itemName
-                : "Not enough materials";
+                : AlchemyResultMessages.GetMessage(planning);
 
             resultText.color = canBrew
                 ? new Color(0.55f, 0.9f, 0.55f)
@@ -557,9 +586,14 @@ public class AlchemyUI : MonoBehaviour
 
         if (bonusText != null)
         {
-            bonusText.text = canBrew
-                ? "Quality bonus: +" + bonus
-                : "Quality bonus: --";
+            string qualityBonusText = canBrew
+                ? "+" + qualityBonus
+                : "--";
+
+            bonusText.text =
+                $"Station Lv. {(int)stationLevel}\n" +
+                $"Base production: {baseYield} per batch\n" +
+                $"Quality bonus: {qualityBonusText}";
         }
 
         if (minusButton != null)
@@ -601,7 +635,8 @@ public class AlchemyUI : MonoBehaviour
                 quantity,
                 HighestQualityFirst,
                 out int[] consumption,
-                out int outputAmount
+                out int outputAmount,
+                currentTable.CurrentLevel
             );
 
         if (planning != AlchemyResult.Success)
@@ -617,7 +652,8 @@ public class AlchemyUI : MonoBehaviour
         requestPending = true;
 
         requestDeadline =
-            Time.unscaledTime + requestTimeout;
+            Time.unscaledTime +
+            Mathf.Max(1f, requestTimeout);
 
         SetStatus("Brewing...", Color.white);
 

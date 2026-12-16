@@ -5,6 +5,7 @@ using Unity.Netcode;
 using Unity.Collections;
 
 [RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(CraftingStationState))]
 public class EssenceForge : NetworkBehaviour
 {
     [Header("References")]
@@ -25,12 +26,43 @@ public class EssenceForge : NetworkBehaviour
 
     public RecipeBook RecipeBook => recipeBook;
 
+    public CraftingStationState StationState =>
+        GetComponent<CraftingStationState>();
+
+    public CraftingStationLevel CurrentLevel =>
+        StationState != null
+            ? StationState.Level
+            : CraftingStationLevel.Level0;
+
+    public bool CanUse =>
+        CraftingStationAccess.CanUse(
+            this,
+            CraftingStationType.Forge
+        );
+
     public event Action<CraftingResult, string, ItemRarity>
         OnCraftingCompleted;
 
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        if (IsServer && NetworkManager != null)
+        {
+            NetworkManager.OnClientDisconnectCallback +=
+                HandleDisconnect;
+        }
+    }
+
+    private void HandleDisconnect(ulong clientId)
+    {
+        lastRequestTimes.Remove(clientId);
+    }
+
     public bool IsInRange(Transform player)
     {
-        return player != null &&
+        return CanUse &&
+            player != null &&
             player.gameObject.scene == gameObject.scene &&
             Vector2.Distance(
                 player.position,
@@ -46,7 +78,18 @@ public class EssenceForge : NetworkBehaviour
         InventorySlotNetworkData second,
         InventorySlotNetworkData third)
     {
-        if (!IsSpawned || !IsClient)
+        if (!IsSpawned ||
+            !IsClient ||
+            !CanUse)
+            return false;
+
+        NetworkObject player =
+            NetworkManager.Singleton?
+                .LocalClient?.PlayerObject;
+
+        if (player == null ||
+            !player.IsOwner ||
+            !IsInRange(player.transform))
             return false;
 
         CraftRpc(
@@ -118,7 +161,27 @@ public class EssenceForge : NetworkBehaviour
             return;
         }
 
-        if (!IsInRange(player.transform))
+        PlayerStats stats =
+            player.GetComponent<PlayerStats>();
+
+        if (stats == null ||
+            !stats.IsInitialized.Value ||
+            !stats.IsAlive ||
+            stats.CurrentHealth.Value <= 0)
+        {
+            SendResult(
+                senderId,
+                CraftingResult.InvalidPlayer
+            );
+
+            return;
+        }
+
+        if (!IsInRange(player.transform) ||
+            !CraftingStationAccess.TryGetLevel(
+                this,
+                CraftingStationType.Forge,
+                out CraftingStationLevel stationLevel))
         {
             SendResult(
                 senderId,
@@ -156,7 +219,8 @@ public class EssenceForge : NetworkBehaviour
                 second,
                 third,
                 out CraftingRecipeData recipe,
-                out ItemInstance result
+                out ItemInstance result,
+                stationLevel
             );
 
         if (status != CraftingResult.Success)
@@ -210,6 +274,14 @@ public class EssenceForge : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        if (IsServer && NetworkManager != null)
+        {
+            NetworkManager.OnClientDisconnectCallback -=
+                HandleDisconnect;
+        }
+
         lastRequestTimes.Clear();
+
+        base.OnNetworkDespawn();
     }
 }

@@ -12,7 +12,9 @@ public static class CraftingInventoryTransaction
         InventorySlotNetworkData secondExpected,
         InventorySlotNetworkData thirdExpected,
         out CraftingRecipeData recipe,
-        out ItemInstance result)
+        out ItemInstance result,
+        CraftingStationLevel stationLevel =
+            CraftingStationLevel.Level0)
     {
         recipe = null;
         result = null;
@@ -24,6 +26,10 @@ public static class CraftingInventoryTransaction
 
         if (!inventory.CanModifyInventory)
             return CraftingResult.InventoryLocked;
+
+        if (!CraftingStationBonuses.IsValidLevel(
+            stationLevel))
+            return CraftingResult.InvalidStation;
 
         if (database == null ||
             !database.IsDatabaseValid())
@@ -116,7 +122,8 @@ public static class CraftingInventoryTransaction
                 ingredients[2].item,
                 database,
                 out result,
-                out recipe
+                out recipe,
+                stationLevel
             );
 
         if (creation != CraftingResult.Success)
@@ -124,10 +131,27 @@ public static class CraftingInventoryTransaction
 
         if (!InventoryDuplicateGuard.IsInstanceAvailable(
             result.instanceId))
+        {
+            result = null;
             return CraftingResult.InternalError;
+        }
 
         if (!inventory.CanModifyInventory)
+        {
+            result = null;
             return CraftingResult.InventoryLocked;
+        }
+
+        for (int i = 0; i < indices.Length; i++)
+        {
+            if (!InventorySlotNetworkData
+                .FromSlot(inventory.GetSlot(indices[i]))
+                .Equals(expected[i]))
+            {
+                result = null;
+                return CraftingResult.InventoryChanged;
+            }
+        }
 
         Dictionary<int, ItemStack> originalSlots = new();
 

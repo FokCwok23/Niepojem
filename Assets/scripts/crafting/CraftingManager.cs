@@ -60,9 +60,16 @@ public static class CraftingManager
         ItemInstance third,
         CraftingDatabase database,
         out ItemInstance result,
-        out CraftingRecipeData recipe)
+        out CraftingRecipeData recipe,
+        CraftingStationLevel stationLevel =
+            CraftingStationLevel.Level0)
     {
         result = null;
+        recipe = null;
+
+        if (!CraftingStationBonuses.IsValidLevel(
+            stationLevel))
+            return CraftingResult.InvalidStation;
 
         CraftingResult validation =
             ValidateCombination(
@@ -83,8 +90,9 @@ public static class CraftingManager
                 third
             );
 
-        if (!CraftingRarityCalculator.TryRollRarity(
+        if (!StationRarityCalculator.TryRollRarity(
             totalQuality,
+            stationLevel,
             out ItemRarity rarity))
             return CraftingResult.InternalError;
 

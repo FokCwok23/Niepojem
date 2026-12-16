@@ -4,11 +4,11 @@ using Unity.Netcode;
 using Unity.Collections;
 
 [RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(CraftingStationState))]
 public class EssenceExtractor : NetworkBehaviour
 {
     [Header("References")]
-    [SerializeField]
-    private EssenceDatabase database;
+    [SerializeField] private EssenceDatabase database;
 
     [Header("Settings")]
     [SerializeField, Min(0.5f)]
@@ -22,12 +22,45 @@ public class EssenceExtractor : NetworkBehaviour
 
     public EssenceDatabase Database => database;
 
-    public float InteractionRange =>
-        interactionRange;
+    public float InteractionRange => interactionRange;
+
+    public CraftingStationState StationState =>
+        GetComponent<CraftingStationState>();
+
+    public CraftingStationLevel CurrentLevel =>
+        StationState != null
+            ? StationState.Level
+            : CraftingStationLevel.Level0;
+
+    public bool CanUse =>
+        CraftingStationAccess.CanUse(
+            this,
+            CraftingStationType.EssenceExtractor
+        );
+
+    public int MaterialCost =>
+        CraftingStationBonuses.GetEssenceMaterialCost(
+            CurrentLevel
+        );
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        if (IsServer && NetworkManager != null)
+            NetworkManager.OnClientDisconnectCallback +=
+                HandleDisconnect;
+    }
+
+    private void HandleDisconnect(ulong clientId)
+    {
+        lastRequestTimes.Remove(clientId);
+    }
 
     public bool IsInRange(Transform player)
     {
-        if (player == null ||
+        if (!CanUse ||
+            player == null ||
             player.gameObject.scene != gameObject.scene)
             return false;
 
@@ -44,10 +77,19 @@ public class EssenceExtractor : NetworkBehaviour
     {
         if (!IsSpawned ||
             !IsClient ||
+            !CanUse ||
             !ItemDatabase.IsValidItemId(essenceId) ||
             !ItemInstance.IsValidQuality(quality) ||
             quantity < 1 ||
             quantity > maxBatchSize)
+            return false;
+
+        NetworkObject player =
+            NetworkManager.Singleton?.LocalClient?.PlayerObject;
+
+        if (player == null ||
+            !player.IsOwner ||
+            !IsInRange(player.transform))
             return false;
 
         ConvertEssenceRpc(
@@ -73,16 +115,14 @@ public class EssenceExtractor : NetworkBehaviour
             database == null)
             return;
 
-        NetworkManager manager =
-            NetworkManager.Singleton;
+        NetworkManager manager = NetworkManager.Singleton;
 
         if (manager == null ||
             !manager.IsListening ||
             manager.ShutdownInProgress)
             return;
 
-        ulong senderId =
-            rpcParams.Receive.SenderClientId;
+        ulong senderId = rpcParams.Receive.SenderClientId;
 
         if (!manager.ConnectedClients.TryGetValue(
             senderId,
@@ -99,18 +139,29 @@ public class EssenceExtractor : NetworkBehaviour
         if (!IsInRange(player.transform))
             return;
 
-        if (quantity < 1 ||
-            quantity > maxBatchSize)
+        if (!CraftingStationAccess.TryGetLevel(
+            this,
+            CraftingStationType.EssenceExtractor,
+            out CraftingStationLevel stationLevel))
             return;
 
-        ItemQuality quality =
-            (ItemQuality)qualityValue;
+        PlayerStats stats = player.GetComponent<PlayerStats>();
+
+        if (stats == null ||
+            !stats.IsInitialized.Value ||
+            !stats.IsAlive ||
+            stats.CurrentHealth.Value <= 0)
+            return;
+
+        if (quantity < 1 || quantity > maxBatchSize)
+            return;
+
+        ItemQuality quality = (ItemQuality)qualityValue;
 
         if (!ItemInstance.IsValidQuality(quality))
             return;
 
-        double now =
-            Time.realtimeSinceStartupAsDouble;
+        double now = Time.realtimeSinceStartupAsDouble;
 
         if (lastRequestTimes.TryGetValue(
                 senderId,
@@ -124,9 +175,7 @@ public class EssenceExtractor : NetworkBehaviour
             return;
 
         EssenceData essence =
-            database.GetEssence(
-                essenceId.ToString()
-            );
+            database.GetEssence(essenceId.ToString());
 
         if (essence == null)
             return;
@@ -138,11 +187,21 @@ public class EssenceExtractor : NetworkBehaviour
             !inventory.CanModifyInventory)
             return;
 
-        inventory.TryConvertEssence(
+        bool converted = inventory.TryConvertEssence(
             essence,
             quality,
-            quantity
+            quantity,
+            stationLevel
         );
+
+        if (converted)
+        {
+            Debug.Log(
+                $"[Extractor] Station Level {(int)stationLevel}, " +
+                $"Created {quantity}x {essence.itemName}, " +
+                $"Cost: {MaterialCost * quantity}"
+            );
+        }
     }
 
     public int GetAvailableMaterials(
@@ -150,7 +209,8 @@ public class EssenceExtractor : NetworkBehaviour
         EssenceData essence,
         ItemQuality quality)
     {
-        if (inventory == null ||
+        if (!CanUse ||
+            inventory == null ||
             !inventory.IsSpawned ||
             !inventory.IsOwner ||
             !inventory.IsInventoryLoaded.Value ||
@@ -161,8 +221,7 @@ public class EssenceExtractor : NetworkBehaviour
 
         long total = 0;
 
-        string materialId =
-            essence.SourceMaterial.itemId;
+        string materialId = essence.SourceMaterial.itemId;
 
         for (int i = 0;
              i < inventory.GetSyncedCapacity();
@@ -192,7 +251,7 @@ public class EssenceExtractor : NetworkBehaviour
         EssenceData essence,
         ItemQuality quality)
     {
-        if (essence == null)
+        if (!CanUse || essence == null || MaterialCost <= 0)
             return 0;
 
         int available = GetAvailableMaterials(
@@ -203,13 +262,18 @@ public class EssenceExtractor : NetworkBehaviour
 
         return Mathf.Min(
             maxBatchSize,
-            available / essence.RequiredMaterialAmount
+            available / MaterialCost
         );
     }
 
     public override void OnNetworkDespawn()
     {
+        if (IsServer && NetworkManager != null)
+            NetworkManager.OnClientDisconnectCallback -=
+                HandleDisconnect;
+
         lastRequestTimes.Clear();
+
         base.OnNetworkDespawn();
     }
 }

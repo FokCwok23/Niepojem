@@ -11,7 +11,9 @@ public partial class PlayerInventory
         AlchemyDatabase alchemyDatabase,
         int quantity,
         bool highestQualityFirst,
-        out int producedAmount)
+        out int producedAmount,
+        CraftingStationLevel stationLevel =
+            CraftingStationLevel.Level0)
     {
         producedAmount = 0;
 
@@ -19,8 +21,12 @@ public partial class PlayerInventory
             return AlchemyResult.InvalidPlayer;
 
         if (!CanModifyInventory ||
-            alchemyOperationInProgress)
+            alchemyOperationInProgress ||
+            upgradeOperationInProgress)
             return AlchemyResult.InventoryLocked;
+
+        if (!CraftingStationBonuses.IsValidLevel(stationLevel))
+            return AlchemyResult.InvalidStation;
 
         if (alchemyDatabase == null ||
             !alchemyDatabase.IsDatabaseValid() ||
@@ -29,8 +35,7 @@ public partial class PlayerInventory
 
         if (recipe == null ||
             !recipe.IsValidRecipe() ||
-            alchemyDatabase.GetRecipe(
-                recipe.recipeId) != recipe)
+            alchemyDatabase.GetRecipe(recipe.recipeId) != recipe)
             return AlchemyResult.InvalidRecipe;
 
         if (quantity < 1 ||
@@ -45,8 +50,15 @@ public partial class PlayerInventory
                 recipe,
                 quantity,
                 highestQualityFirst,
-                out producedAmount
+                out producedAmount,
+                stationLevel
             );
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            producedAmount = 0;
+            return AlchemyResult.InternalError;
         }
         finally
         {
@@ -58,7 +70,8 @@ public partial class PlayerInventory
         AlchemyRecipeData recipe,
         int quantity,
         bool highestQualityFirst,
-        out int producedAmount)
+        out int producedAmount,
+        CraftingStationLevel stationLevel)
     {
         producedAmount = 0;
 
@@ -68,7 +81,6 @@ public partial class PlayerInventory
             return AlchemyResult.InvalidPlayer;
 
         ItemStack[] original = new ItemStack[capacity];
-
         ItemStack[] working = new ItemStack[capacity];
 
         InventorySlotNetworkData[] snapshots =
@@ -78,8 +90,6 @@ public partial class PlayerInventory
             new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase
             );
-
-        // COPY INVENTORY
 
         for (int i = 0; i < capacity; i++)
         {
@@ -97,15 +107,12 @@ public partial class PlayerInventory
             if (!slot.stack.IsValid(database))
                 return AlchemyResult.InternalError;
 
-            if (!instanceIds.Add(
-                slot.stack.item.instanceId))
+            if (!instanceIds.Add(slot.stack.item.instanceId))
                 return AlchemyResult.InternalError;
 
             original[i] = CloneAlchemyStack(slot.stack);
             working[i] = CloneAlchemyStack(slot.stack);
         }
-
-        // PREPARE PRODUCTION PLAN
 
         AlchemyResult planning =
             AlchemyProductionPlanner.TryPlan(
@@ -114,13 +121,12 @@ public partial class PlayerInventory
                 quantity,
                 highestQualityFirst,
                 out int[] consumption,
-                out int outputAmount
+                out int outputAmount,
+                stationLevel
             );
 
         if (planning != AlchemyResult.Success)
             return planning;
-
-        // CONSUME MATERIALS IN TEMPORARY INVENTORY
 
         for (int i = 0; i < capacity; i++)
         {
@@ -137,8 +143,6 @@ public partial class PlayerInventory
                 working[i] = null;
         }
 
-        // MERGE POTIONS INTO EXISTING STACKS
-
         ItemData resultData = recipe.resultItem;
 
         int remaining = outputAmount;
@@ -149,8 +153,7 @@ public partial class PlayerInventory
         {
             ItemStack stack = working[i];
 
-            if (stack == null ||
-                stack.item == null)
+            if (stack == null || stack.item == null)
                 continue;
 
             if (stack.item.itemId != resultData.itemId ||
@@ -159,23 +162,16 @@ public partial class PlayerInventory
                 stack.item.quality != ItemQuality.Normal)
                 continue;
 
-            int freeSpace =
-                stack.GetFreeSpace(database);
+            int freeSpace = stack.GetFreeSpace(database);
 
             if (freeSpace <= 0)
                 continue;
 
-            int added = Math.Min(
-                freeSpace,
-                remaining
-            );
+            int added = Math.Min(freeSpace, remaining);
 
             stack.amount += added;
-
             remaining -= added;
         }
-
-        // CREATE NEW POTION STACKS
 
         for (int i = 0;
              i < capacity && remaining > 0;
@@ -190,8 +186,7 @@ public partial class PlayerInventory
                     ItemQuality.Normal
                 );
 
-            if (item == null ||
-                !item.IsValid(database))
+            if (item == null || !item.IsValid(database))
                 return AlchemyResult.InternalError;
 
             if (!InventoryDuplicateGuard
@@ -206,18 +201,13 @@ public partial class PlayerInventory
                 resultData.StackLimit
             );
 
-            working[i] = new ItemStack(
-                item,
-                added
-            );
+            working[i] = new ItemStack(item, added);
 
             remaining -= added;
         }
 
         if (remaining > 0)
             return AlchemyResult.InventoryFull;
-
-        // FINAL VALIDATION
 
         HashSet<string> finalIds =
             new HashSet<string>(
@@ -236,8 +226,7 @@ public partial class PlayerInventory
                 return AlchemyResult.InternalError;
         }
 
-        if (!CanModifyInventory ||
-            Capacity != capacity)
+        if (!CanModifyInventory || Capacity != capacity)
             return AlchemyResult.InventoryLocked;
 
         for (int i = 0; i < capacity; i++)
@@ -251,14 +240,11 @@ public partial class PlayerInventory
                 return AlchemyResult.InventoryLocked;
         }
 
-        // COMMIT TRANSACTION
-
         try
         {
             for (int i = 0; i < capacity; i++)
             {
-                inventory.GetSlot(i).stack =
-                    working[i];
+                inventory.GetSlot(i).stack = working[i];
             }
 
             SynchronizeInventory();
@@ -266,9 +252,9 @@ public partial class PlayerInventory
             producedAmount = outputAmount;
 
             Debug.Log(
-                "[Alchemy] Player " + OwnerClientId +
-                " created " + producedAmount + "x " +
-                resultData.itemName
+                $"[Alchemy] Station Level {(int)stationLevel}, " +
+                $"Player {OwnerClientId} created " +
+                $"{producedAmount}x {resultData.itemName}"
             );
 
             return AlchemyResult.Success;
@@ -277,12 +263,9 @@ public partial class PlayerInventory
         {
             Debug.LogException(exception);
 
-            // RESTORE INVENTORY
-
             for (int i = 0; i < capacity; i++)
             {
-                inventory.GetSlot(i).stack =
-                    original[i];
+                inventory.GetSlot(i).stack = original[i];
             }
 
             try
@@ -300,8 +283,7 @@ public partial class PlayerInventory
         }
     }
 
-    private static ItemStack CloneAlchemyStack(
-        ItemStack source)
+    private static ItemStack CloneAlchemyStack(ItemStack source)
     {
         if (source == null || source.item == null)
             return null;
@@ -315,9 +297,6 @@ public partial class PlayerInventory
             quality = source.item.quality
         };
 
-        return new ItemStack(
-            item,
-            source.amount
-        );
+        return new ItemStack(item, source.amount);
     }
 }

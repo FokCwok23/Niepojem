@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35e55b8032f493840a3a777a4dce4e21, type: 3}
+  m_Name: CisabSwordUpgrade
+  m_EditorClassIdentifier: 
+  recipeId: cisab_sword_upgrade
+  equipmentItem: {fileID: 11400000, guid: 089857e87e1ea154397db9c09e9e33e7, type: 2}
+  ingredients:
+  - material: {fileID: 11400000, guid: 1065ecdc741d9664d9d034d4a70d8757, type: 2}
+    costMultiplier: 2
+  - material: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
+    costMultiplier: 2
