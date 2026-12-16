@@ -5,12 +5,14 @@ using Unity.Netcode;
 public class DamageReceiver : NetworkBehaviour, IDamageable
 {
     private PlayerStats playerStats;
+    private PlayerDamageFeedback feedback;
 
     public bool IsDead => playerStats.IsDead.Value;
 
     private void Awake()
     {
         playerStats = GetComponent<PlayerStats>();
+        feedback = GetComponent<PlayerDamageFeedback>(); // opcjonalny
     }
 
     public void TakeDamage(DamageInfo damage)
@@ -35,5 +37,8 @@ public class DamageReceiver : NetworkBehaviour, IDamageable
             return;
 
         playerStats.ApplyDamage(finalDamage);
+
+        if (feedback != null)
+            feedback.OnDamaged(finalDamage);
     }
 }
