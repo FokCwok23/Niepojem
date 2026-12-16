@@ -223,7 +223,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
-  itemToDrop: {fileID: 11400000, guid: 5b7f9079146b7e14982d35b83c0f49bb, type: 2}
+  itemToDrop: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
   amount: 1
   prefabToDrop: {fileID: 0}
   dropOffset: {x: 0.5, y: 0.5, z: 0.5}

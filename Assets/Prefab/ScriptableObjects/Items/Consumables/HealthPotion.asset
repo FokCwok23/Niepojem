@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: health_potion
   itemName: Health Potion
   description: Health Potion
-  icon: {fileID: 4803871863779244486, guid: edf0805ebb33b7c4195f861f56f4b8c6, type: 3}
+  icon: {fileID: -1333086307896101198, guid: 628b10d0cb2d14c4d8be50ac2b0cd579, type: 3}
   itemType: 3
   rarity: 0
   tier: 1

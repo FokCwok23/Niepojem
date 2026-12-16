@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: wild_fang_resource
   itemName: Wild Fang
   description: Wild Fang
-  icon: {fileID: 7243489010751354882, guid: c9076a25bbd28b2458ed895a0d9e8b6e, type: 3}
+  icon: {fileID: 4347142418804954238, guid: fafbac88f0e4e6947a19363d5ef1420f, type: 3}
   itemType: 4
   rarity: 0
   tier: 1
