@@ -17,7 +17,7 @@ MonoBehaviour:
   modelPrefab: {fileID: 0}
   description: "test\t"
   icon: {fileID: 0}
-  bodySprite: {fileID: 1610393258, guid: 4baf9713b315d8a479353c76bb20de8c, type: 3}
+  bodySprite: {fileID: -747262651025688622, guid: ce24a4a52ce4588438dc67a163e14922, type: 3}
   bodyFrames: []
   statBonuses:
     strength: 3

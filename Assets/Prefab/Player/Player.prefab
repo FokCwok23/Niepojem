@@ -2396,6 +2396,8 @@ MonoBehaviour:
   animator: {fileID: 8909624894731325856}
   baseController: {fileID: 9100000, guid: e386c6a85e4e0754ba0636ca67d7c71e, type: 2}
   raceAnimations:
+  - race: {fileID: 11400000, guid: aed8c3268b8ae75469d5babb85bbfe68, type: 2}
+    controller: {fileID: 22100000, guid: e2fbc2dda99ea9548ac45155af6b91da, type: 2}
   - race: {fileID: 11400000, guid: 91b0897ccbd708f45b5043e982b86a3a, type: 2}
     controller: {fileID: 22100000, guid: 227bfa800bf70754e826b2501106dede, type: 2}
   - race: {fileID: 11400000, guid: afb66fa5a13ee5543a234744b1642a95, type: 2}
