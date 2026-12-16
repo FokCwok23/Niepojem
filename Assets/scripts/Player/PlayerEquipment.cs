@@ -18,19 +18,22 @@ public class PlayerEquipment : NetworkBehaviour
 
     private double rpcTokens;
     private double lastRpcTime;
+public const int SlotCount = 10;
+   
+private static readonly EquipmentSlot[] slotOrder =
+{
+    EquipmentSlot.Weapon,
+    EquipmentSlot.Helmet,
+    EquipmentSlot.Chestplate,
+    EquipmentSlot.Leggings,
+    EquipmentSlot.Necklace,
+    EquipmentSlot.Ring1,
+    EquipmentSlot.Ring2,
 
-    public const int SlotCount = 7;
-
-    private static readonly EquipmentSlot[] slotOrder =
-    {
-        EquipmentSlot.Weapon,
-        EquipmentSlot.Helmet,
-        EquipmentSlot.Chestplate,
-        EquipmentSlot.Leggings,
-        EquipmentSlot.Necklace,
-        EquipmentSlot.Ring1,
-        EquipmentSlot.Ring2
-    };
+    EquipmentSlot.Pickaxe,
+    EquipmentSlot.Axe,
+    EquipmentSlot.Sickle
+};
 
     private readonly ItemInstance[] equippedItems =
         new ItemInstance[SlotCount];

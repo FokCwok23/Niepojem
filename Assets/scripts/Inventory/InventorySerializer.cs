@@ -6,10 +6,6 @@ public static class InventorySerializer
 {
     public const int CurrentSaveVersion = 1;
 
-    // ==============================
-    // SAVE STRUCTURE VALIDATION
-    // ==============================
-
     public static bool ValidateSaveStructure(
         InventorySaveData save)
     {
@@ -49,19 +45,17 @@ public static class InventorySerializer
                 return false;
 
             if (!Guid.TryParseExact(
-                slot.instanceId,
-                "D",
-                out Guid instanceId))
-                return false;
-
-            if (instanceId == Guid.Empty)
+                    slot.instanceId,
+                    "D",
+                    out Guid instanceId) ||
+                instanceId == Guid.Empty)
                 return false;
 
             if (!usedInstances.Add(
                 instanceId.ToString("D")))
                 return false;
 
-            if (string.IsNullOrWhiteSpace(slot.itemId))
+            if (!ItemDatabase.IsValidItemId(slot.itemId))
                 return false;
 
             if (slot.amount <= 0)
@@ -76,14 +70,13 @@ public static class InventorySerializer
                 typeof(ItemRarity),
                 slot.rarity))
                 return false;
+
+            if (!ItemInstance.IsValidQuality(slot.quality))
+                return false;
         }
 
         return true;
     }
-
-    // ==============================
-    // SERVER INVENTORY CAPTURE
-    // ==============================
 
     public static InventorySaveData Capture(
         InventoryData inventory,
@@ -150,25 +143,16 @@ public static class InventorySerializer
                 itemId = stack.item.itemId,
                 amount = stack.amount,
                 rarity = stack.item.rarity,
-                upgradeLevel = stack.item.upgradeLevel
+                upgradeLevel = stack.item.upgradeLevel,
+                quality = stack.item.quality
             });
         }
 
         if (!ValidateSaveStructure(save))
-        {
-            Debug.LogError(
-                "[InventorySerializer] Invalid server snapshot."
-            );
-
             return null;
-        }
 
         return save;
     }
-
-    // ==============================
-    // CLIENT INVENTORY CAPTURE
-    // ==============================
 
     public static InventorySaveData CaptureSynced(
         PlayerInventory inventory,
@@ -177,10 +161,8 @@ public static class InventorySerializer
         if (inventory == null ||
             database == null ||
             !inventory.IsSpawned ||
-            !inventory.IsOwner)
-            return null;
-
-        if (!inventory.IsInventoryLoaded.Value)
+            !inventory.IsOwner ||
+            !inventory.IsInventoryLoaded.Value)
             return null;
 
         int capacity =
@@ -225,7 +207,8 @@ public static class InventorySerializer
                 instanceId = slot.InstanceId.ToString(),
                 itemId = slot.ItemId.ToString(),
                 rarity = (ItemRarity)slot.Rarity,
-                upgradeLevel = slot.UpgradeLevel
+                upgradeLevel = slot.UpgradeLevel,
+                quality = (ItemQuality)slot.Quality
             };
 
             ItemStack stack =
@@ -241,13 +224,7 @@ public static class InventorySerializer
             }
 
             if (!instanceIds.Add(item.instanceId))
-            {
-                Debug.LogError(
-                    "[InventorySerializer] Duplicate synced Instance ID!"
-                );
-
                 return null;
-            }
 
             save.slots.Add(new InventorySlotSaveData
             {
@@ -256,25 +233,16 @@ public static class InventorySerializer
                 itemId = item.itemId,
                 amount = stack.amount,
                 rarity = item.rarity,
-                upgradeLevel = item.upgradeLevel
+                upgradeLevel = item.upgradeLevel,
+                quality = item.quality
             });
         }
 
         if (!ValidateSaveStructure(save))
-        {
-            Debug.LogError(
-                "[InventorySerializer] Invalid client snapshot."
-            );
-
             return null;
-        }
 
         return save;
     }
-
-    // ==============================
-    // JSON SERIALIZATION
-    // ==============================
 
     public static string ToJson(
         InventorySaveData save)
@@ -285,10 +253,6 @@ public static class InventorySerializer
         return JsonUtility.ToJson(save);
     }
 
-    // ==============================
-    // JSON DESERIALIZATION
-    // ==============================
-
     public static InventorySaveData FromJson(
         string json)
     {
@@ -298,18 +262,10 @@ public static class InventorySerializer
         try
         {
             InventorySaveData save =
-                JsonUtility.FromJson<InventorySaveData>(
-                    json
-                );
+                JsonUtility.FromJson<InventorySaveData>(json);
 
             if (!ValidateSaveStructure(save))
-            {
-                Debug.LogWarning(
-                    "[InventorySerializer] Invalid save structure."
-                );
-
                 return null;
-            }
 
             return save;
         }
@@ -324,10 +280,6 @@ public static class InventorySerializer
         }
     }
 
-    // ==============================
-    // SNAPSHOT COMPARISON
-    // ==============================
-
     public static bool AreEqual(
         InventorySaveData first,
         InventorySaveData second)
@@ -340,10 +292,8 @@ public static class InventorySerializer
             return false;
 
         if (first.saveVersion != second.saveVersion ||
-            first.backpackCapacity != second.backpackCapacity)
-            return false;
-
-        if (first.slots.Count != second.slots.Count)
+            first.backpackCapacity != second.backpackCapacity ||
+            first.slots.Count != second.slots.Count)
             return false;
 
         Dictionary<int, InventorySlotSaveData> secondSlots =
@@ -365,7 +315,8 @@ public static class InventorySerializer
                 a.itemId != b.itemId ||
                 a.amount != b.amount ||
                 a.rarity != b.rarity ||
-                a.upgradeLevel != b.upgradeLevel)
+                a.upgradeLevel != b.upgradeLevel ||
+                a.quality != b.quality)
                 return false;
         }
 

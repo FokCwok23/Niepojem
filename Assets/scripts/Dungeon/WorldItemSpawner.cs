@@ -6,10 +6,6 @@ public class WorldItemSpawner : MonoBehaviour
     [SerializeField] private GameObject worldItemPrefab;
     [SerializeField] private ItemDatabase database;
 
-    // ==============================
-    // NORMAL WORLD ITEM
-    // ==============================
-
     public WorldItem SpawnItem(
         ItemStack stack,
         Vector3 position)
@@ -22,10 +18,6 @@ public class WorldItemSpawner : MonoBehaviour
             0f
         );
     }
-
-    // ==============================
-    // DROPPED WORLD ITEM
-    // ==============================
 
     public WorldItem SpawnDroppedItem(
         ItemStack stack,
@@ -41,10 +33,6 @@ public class WorldItemSpawner : MonoBehaviour
             protectionDuration
         );
     }
-
-    // ==============================
-    // INTERNAL SPAWNING
-    // ==============================
 
     private WorldItem SpawnInternal(
         ItemStack stack,
@@ -67,8 +55,6 @@ public class WorldItemSpawner : MonoBehaviour
             stack == null ||
             !stack.IsValid(database))
             return null;
-
-        // Prevent spawning an existing item instance.
 
         if (!InventoryDuplicateGuard.IsInstanceAvailable(
             stack.item.instanceId))
@@ -126,8 +112,6 @@ public class WorldItemSpawner : MonoBehaviour
                 );
             }
 
-            // Final duplicate check before network spawn.
-
             if (!InventoryDuplicateGuard.IsInstanceAvailable(
                 stack.item.instanceId))
             {
@@ -149,9 +133,6 @@ public class WorldItemSpawner : MonoBehaviour
         {
             Debug.LogException(exception);
 
-            // If spawning already succeeded, do not report
-            // failure and restore another copy to inventory.
-
             if (networkObject != null &&
                 networkObject.IsSpawned)
             {
@@ -165,20 +146,32 @@ public class WorldItemSpawner : MonoBehaviour
         }
     }
 
-    // ==============================
-    // CREATE NEW ITEM
-    // ==============================
-
     public WorldItem SpawnNewItem(
         ItemData data,
         int amount,
         Vector3 position)
     {
-        if (data == null || amount <= 0)
+        return SpawnNewItem(
+            data,
+            amount,
+            position,
+            ItemQuality.Normal
+        );
+    }
+
+    public WorldItem SpawnNewItem(
+        ItemData data,
+        int amount,
+        Vector3 position,
+        ItemQuality quality)
+    {
+        if (data == null ||
+            amount <= 0 ||
+            !ItemInstance.IsValidQuality(quality))
             return null;
 
         ItemInstance instance =
-            ItemInstance.Create(data);
+            ItemInstance.Create(data, quality);
 
         if (instance == null)
             return null;

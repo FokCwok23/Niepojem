@@ -6,5 +6,9 @@ public enum EquipmentSlot
     Leggings = 3,
     Necklace = 5,
     Ring1 = 6,
-    Ring2 = 7
+    Ring2 = 7,
+
+    Pickaxe = 8,
+    Axe = 9,
+    Sickle = 10
 }

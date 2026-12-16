@@ -2,10 +2,6 @@ using System.Collections.Generic;
 
 public static class EquipmentSlotValidator
 {
-    // ==============================
-    // ITEM DATA VALIDATION
-    // ==============================
-
     public static bool CanEquip(
         ItemData data,
         EquipmentSlot slot)
@@ -18,24 +14,25 @@ public static class EquipmentSlotValidator
         {
             case ItemType.Weapon:
                 return data is WeaponData &&
-                       slot == EquipmentSlot.Weapon;
+                    slot == EquipmentSlot.Weapon;
 
             case ItemType.Armor:
                 return data is ArmorData armor &&
-                       CanEquipArmor(armor, slot);
+                    CanEquipArmor(armor, slot);
 
             case ItemType.Accessory:
                 return data is AccessoryData accessory &&
-                       accessory.CanEquipInSlot(slot);
+                    accessory.CanEquipInSlot(slot);
+
+            case ItemType.Tool:
+                return data is ToolData tool &&
+                    tool.IsValidTool() &&
+                    CanEquipTool(tool, slot);
 
             default:
                 return false;
         }
     }
-
-    // ==============================
-    // ARMOR VALIDATION
-    // ==============================
 
     private static bool CanEquipArmor(
         ArmorData armor,
@@ -60,9 +57,28 @@ public static class EquipmentSlotValidator
         }
     }
 
-    // ==============================
-    // ITEM INSTANCE VALIDATION
-    // ==============================
+    private static bool CanEquipTool(
+        ToolData tool,
+        EquipmentSlot slot)
+    {
+        if (tool == null)
+            return false;
+
+        switch (tool.toolType)
+        {
+            case ToolType.Pickaxe:
+                return slot == EquipmentSlot.Pickaxe;
+
+            case ToolType.Axe:
+                return slot == EquipmentSlot.Axe;
+
+            case ToolType.Sickle:
+                return slot == EquipmentSlot.Sickle;
+
+            default:
+                return false;
+        }
+    }
 
     public static bool CanEquip(
         ItemInstance item,
@@ -74,14 +90,11 @@ public static class EquipmentSlotValidator
             !item.IsValid(database))
             return false;
 
-        ItemData data = item.GetData(database);
-
-        return CanEquip(data, slot);
+        return CanEquip(
+            item.GetData(database),
+            slot
+        );
     }
-
-    // ==============================
-    // ITEM STACK VALIDATION
-    // ==============================
 
     public static bool CanEquip(
         ItemStack stack,
@@ -101,10 +114,6 @@ public static class EquipmentSlotValidator
         );
     }
 
-    // ==============================
-    // AVAILABLE EQUIPMENT SLOTS
-    // ==============================
-
     public static EquipmentSlot[] GetCompatibleSlots(
         ItemData data)
     {
@@ -117,9 +126,7 @@ public static class EquipmentSlotValidator
                  in PlayerEquipment.GetAllSlots())
         {
             if (CanEquip(data, slot))
-            {
                 compatibleSlots.Add(slot);
-            }
         }
 
         return compatibleSlots.ToArray();
@@ -155,10 +162,6 @@ public static class EquipmentSlotValidator
         );
     }
 
-    // ==============================
-    // AUTOMATIC SLOT SELECTION
-    // ==============================
-
     public static bool TryGetPreferredSlot(
         ItemInstance item,
         PlayerEquipment equipment,
@@ -181,8 +184,6 @@ public static class EquipmentSlotValidator
         if (compatibleSlots.Length == 0)
             return false;
 
-        // Prefer an empty compatible slot.
-
         foreach (EquipmentSlot compatibleSlot
                  in compatibleSlots)
         {
@@ -193,17 +194,10 @@ public static class EquipmentSlotValidator
             }
         }
 
-        // All compatible slots are occupied.
-        // Return the first slot as a swap candidate.
-
         slot = compatibleSlots[0];
 
         return true;
     }
-
-    // ==============================
-    // SLOT DISPLAY NAMES
-    // ==============================
 
     public static string GetSlotDisplayName(
         EquipmentSlot slot)
@@ -230,6 +224,15 @@ public static class EquipmentSlotValidator
 
             case EquipmentSlot.Ring2:
                 return "Ring 2";
+
+            case EquipmentSlot.Pickaxe:
+                return "Pickaxe";
+
+            case EquipmentSlot.Axe:
+                return "Axe";
+
+            case EquipmentSlot.Sickle:
+                return "Sickle";
 
             default:
                 return "Invalid Slot";

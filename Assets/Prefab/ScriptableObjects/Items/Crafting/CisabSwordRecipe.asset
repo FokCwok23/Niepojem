@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e63bb793cb4d0014b8d9e73f820be4aa, type: 3}
+  m_Name: CisabSwordRecipe
+  m_EditorClassIdentifier: 
+  recipeId: Cisab Sword
+  firstEssence: {fileID: 11400000, guid: 60794794177a49b489b601f41323c4e6, type: 2}
+  secondEssence: {fileID: 11400000, guid: eba1266a5657a1848980926253afb33e, type: 2}
+  thirdEssence: {fileID: 11400000, guid: dce98d3e19a8b0546932cee1e8e11658, type: 2}
+  resultItem: {fileID: 11400000, guid: 089857e87e1ea154397db9c09e9e33e7, type: 2}

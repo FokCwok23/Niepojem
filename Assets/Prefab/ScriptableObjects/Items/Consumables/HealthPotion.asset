@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d7c86e203c10b24bb0fec2979210c6b, type: 3}
+  m_Name: HealthPotion
+  m_EditorClassIdentifier: 
+  itemId: health_potion
+  itemName: Health Potion
+  description: Health Potion
+  icon: {fileID: 4803871863779244486, guid: edf0805ebb33b7c4195f861f56f4b8c6, type: 3}
+  itemType: 3
+  rarity: 0
+  tier: 1
+  supportsQuality: 0
+  stackable: 1
+  maxStackSize: 99
+  requiredLevel: 1
+  sellPrice: 0
+  effects:
+  - effectType: 0
+    amount: 5
+    duration: 0
+  usableInHub: 1
+  usableInDungeon: 1

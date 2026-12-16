@@ -38,8 +38,6 @@ public static class InventorySyncValidator
                 Encoding.UTF8,
                 true))
             {
-                // Inventory
-
                 writer.Write(capacity);
 
                 for (int i = 0; i < capacity; i++)
@@ -51,8 +49,6 @@ public static class InventorySyncValidator
                         inventory.GetSyncedSlot(i)
                     );
                 }
-
-                // Equipment
 
                 writer.Write(PlayerEquipment.SlotCount);
 
@@ -96,6 +92,7 @@ public static class InventorySyncValidator
         writer.Write(slot.Amount);
         writer.Write(slot.Rarity);
         writer.Write(slot.UpgradeLevel);
+        writer.Write(slot.Quality);
     }
 
     public static bool IsValidHash(string hash)

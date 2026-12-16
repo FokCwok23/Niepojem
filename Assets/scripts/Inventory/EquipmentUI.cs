@@ -38,6 +38,16 @@ public class EquipmentUI : MonoBehaviour
     [SerializeField] private Vector2 weaponPosition =
         new Vector2(0, -160);
 
+    [Header("Tool Positions")]
+    [SerializeField] private Vector2 pickaxePosition =
+        new Vector2(-80, -250);
+
+    [SerializeField] private Vector2 axePosition =
+        new Vector2(0, -250);
+
+    [SerializeField] private Vector2 sicklePosition =
+        new Vector2(80, -250);
+
     private PlayerEquipment playerEquipment;
     private PlayerInventory playerInventory;
 
@@ -139,6 +149,15 @@ public class EquipmentUI : MonoBehaviour
 
             case EquipmentSlot.Weapon:
                 return weaponPosition;
+
+            case EquipmentSlot.Pickaxe:
+                return pickaxePosition;
+
+            case EquipmentSlot.Axe:
+                return axePosition;
+
+            case EquipmentSlot.Sickle:
+                return sicklePosition;
 
             default:
                 return Vector2.zero;
@@ -274,6 +293,10 @@ public class EquipmentUI : MonoBehaviour
         if (item == null ||
             !ItemInstance.IsEquipment(item) ||
             data.Amount != 1)
+            return false;
+
+        if (EquipmentSlotValidator
+            .GetCompatibleSlots(item).Length == 0)
             return false;
 
         playerEquipment.RequestAutoEquipItemRpc(

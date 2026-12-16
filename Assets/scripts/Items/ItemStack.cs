@@ -32,14 +32,16 @@ public class ItemStack
 
     public bool IsValid(ItemDatabase database)
     {
-        return database != null && item != null &&
+        return database != null &&
+            item != null &&
             item.IsValid(database) &&
             amount > 0 &&
             amount <= GetMaxStack(database);
     }
 
     public bool CanStackWith(
-        ItemStack other, ItemDatabase database)
+        ItemStack other,
+        ItemDatabase database)
     {
         if (other == null ||
             !IsValid(database) ||
@@ -48,17 +50,26 @@ public class ItemStack
 
         return !ReferenceEquals(this, other) &&
             !ReferenceEquals(item, other.item) &&
-            !string.Equals(item.instanceId, other.item.instanceId, StringComparison.OrdinalIgnoreCase) &&
+
+            !string.Equals(
+                item.instanceId,
+                other.item.instanceId,
+                StringComparison.OrdinalIgnoreCase) &&
+
             GetMaxStack(database) > 1 &&
+
             item.itemId == other.item.itemId &&
             item.rarity == other.item.rarity &&
-            item.upgradeLevel == other.item.upgradeLevel;
+            item.upgradeLevel == other.item.upgradeLevel &&
+            item.quality == other.item.quality;
     }
 
     public int GetFreeSpace(ItemDatabase database)
     {
         return Mathf.Max(
-            0, GetMaxStack(database) - amount);
+            0,
+            GetMaxStack(database) - amount
+        );
     }
 
     public bool IsFull(ItemDatabase database)
@@ -67,14 +78,17 @@ public class ItemStack
     }
 
     public int Merge(
-        ItemStack other, ItemDatabase database)
+        ItemStack other,
+        ItemDatabase database)
     {
         if (ReferenceEquals(this, other) ||
             !CanStackWith(other, database))
             return 0;
 
         int transferred = Mathf.Min(
-            GetFreeSpace(database), other.amount);
+            GetFreeSpace(database),
+            other.amount
+        );
 
         amount += transferred;
         other.amount -= transferred;
@@ -83,7 +97,8 @@ public class ItemStack
     }
 
     public ItemStack Split(
-        int splitAmount, ItemDatabase database)
+        int splitAmount,
+        ItemDatabase database)
     {
         if (!IsValid(database) ||
             GetMaxStack(database) <= 1 ||
@@ -96,11 +111,15 @@ public class ItemStack
             instanceId = Guid.NewGuid().ToString("D"),
             itemId = item.itemId,
             rarity = item.rarity,
-            upgradeLevel = item.upgradeLevel
+            upgradeLevel = item.upgradeLevel,
+            quality = item.quality
         };
 
         amount -= splitAmount;
 
-        return new ItemStack(newItem, splitAmount);
+        return new ItemStack(
+            newItem,
+            splitAmount
+        );
     }
 }

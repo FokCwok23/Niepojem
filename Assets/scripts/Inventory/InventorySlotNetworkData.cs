@@ -12,6 +12,7 @@ public struct InventorySlotNetworkData :
     public int Amount;
     public int Rarity;
     public int UpgradeLevel;
+    public int Quality;
 
     public bool IsEmpty =>
         Amount <= 0 || ItemId.Length == 0;
@@ -25,6 +26,7 @@ public struct InventorySlotNetworkData :
         serializer.SerializeValue(ref Amount);
         serializer.SerializeValue(ref Rarity);
         serializer.SerializeValue(ref UpgradeLevel);
+        serializer.SerializeValue(ref Quality);
     }
 
     public bool Equals(InventorySlotNetworkData other)
@@ -33,7 +35,8 @@ public struct InventorySlotNetworkData :
                ItemId.Equals(other.ItemId) &&
                Amount == other.Amount &&
                Rarity == other.Rarity &&
-               UpgradeLevel == other.UpgradeLevel;
+               UpgradeLevel == other.UpgradeLevel &&
+               Quality == other.Quality;
     }
 
     public static InventorySlotNetworkData FromSlot(
@@ -54,7 +57,8 @@ public struct InventorySlotNetworkData :
 
             Amount = stack.amount,
             Rarity = (int)stack.item.rarity,
-            UpgradeLevel = stack.item.upgradeLevel
+            UpgradeLevel = stack.item.upgradeLevel,
+            Quality = (int)stack.item.quality
         };
     }
 }

@@ -24,7 +24,7 @@ public class WorldItem : NetworkBehaviour
     public NetworkVariable<int> Amount = new();
     public NetworkVariable<int> Rarity = new();
     public NetworkVariable<int> UpgradeLevel = new();
-
+public NetworkVariable<int> Quality = new();
     private WorldItemData worldItemData;
 
     private bool hasPickupProtection;
@@ -347,6 +347,7 @@ public class WorldItem : NetworkBehaviour
             Amount.Value = stack.amount;
             Rarity.Value = (int)stack.item.rarity;
             UpgradeLevel.Value = stack.item.upgradeLevel;
+            Quality.Value = (int)stack.item.quality;
         }
 
         RefreshVisual();
@@ -412,19 +413,22 @@ public class WorldItem : NetworkBehaviour
         return CloneStack(source);
     }
 
-    private static ItemStack CloneStack(ItemStack source)
+private static ItemStack CloneStack(ItemStack source)
+{
+    ItemInstance clonedItem = new ItemInstance
     {
-        ItemInstance clonedItem = new ItemInstance
-        {
-            instanceId = source.item.instanceId,
-            itemId = source.item.itemId,
-            rarity = source.item.rarity,
-            upgradeLevel = source.item.upgradeLevel
-        };
+        instanceId = source.item.instanceId,
+        itemId = source.item.itemId,
+        rarity = source.item.rarity,
+        upgradeLevel = source.item.upgradeLevel,
+        quality = source.item.quality
+    };
 
-        return new ItemStack(clonedItem, source.amount);
-    }
-
+    return new ItemStack(
+        clonedItem,
+        source.amount
+    );
+}
 #if UNITY_EDITOR
     private void OnDrawGizmosSelected()
     {

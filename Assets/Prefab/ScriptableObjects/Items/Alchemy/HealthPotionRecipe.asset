@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3251f154e55aaa24981b0990492a6314, type: 3}
+  m_Name: HealthPotionRecipe
+  m_EditorClassIdentifier: 
+  recipeId: health_potion_recipe
+  resultItem: {fileID: 11400000, guid: 7ab5a91f150c5c54f88b258b9de70782, type: 2}
+  resultAmount: 3
+  ingredients:
+  - material: {fileID: 11400000, guid: d7f1d461365d929488d7fd244249df32, type: 2}
+    amount: 1
+  - material: {fileID: 11400000, guid: a77988dcc81c48a458c012edc4a73d4c, type: 2}
+    amount: 1
+  - material: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
+    amount: 1

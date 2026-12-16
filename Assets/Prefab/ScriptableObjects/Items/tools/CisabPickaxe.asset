@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68a569c6ebbce26478a5a41679dc7053, type: 3}
+  m_Name: CisabPickaxe
+  m_EditorClassIdentifier: 
+  itemId: cisab_picaxe_tool
+  itemName: Cisab Pickaxe
+  description: CisabPickaxe
+  icon: {fileID: -6893982499532438761, guid: 3120d4830e5cefd49b701eeb72bc557b, type: 3}
+  itemType: 5
+  rarity: 0
+  tier: 1
+  supportsQuality: 0
+  stackable: 0
+  maxStackSize: 1
+  requiredLevel: 1
+  sellPrice: 0
+  statBonuses:
+    strength: 1
+    dexterity: 1
+    intelligence: 0
+    vitality: 0
+    luck: 0
+  armor: 0
+  magicResistance: 0
+  toolType: 0

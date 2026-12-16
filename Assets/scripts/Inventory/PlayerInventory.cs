@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 [RequireComponent(typeof(InventoryTransitionLock))]
 [RequireComponent(typeof(PlayerStats))]
-public class PlayerInventory : NetworkBehaviour
+public partial class PlayerInventory : NetworkBehaviour
 {
     [Header("Drop Settings")]
     [SerializeField, Min(1f)]
@@ -689,20 +689,21 @@ public class PlayerInventory : NetworkBehaviour
         remainingAmount = 0;
     }
 
-    private ItemStack CloneStack(
-        ItemStack source,
-        int amount)
+private ItemStack CloneStack(
+    ItemStack source,
+    int amount)
+{
+    ItemInstance clonedItem = new ItemInstance
     {
-        ItemInstance clonedItem = new ItemInstance
-        {
-            instanceId = source.item.instanceId,
-            itemId = source.item.itemId,
-            rarity = source.item.rarity,
-            upgradeLevel = source.item.upgradeLevel
-        };
+        instanceId = source.item.instanceId,
+        itemId = source.item.itemId,
+        rarity = source.item.rarity,
+        upgradeLevel = source.item.upgradeLevel,
+        quality = source.item.quality
+    };
 
-        return new ItemStack(clonedItem, amount);
-    }
+    return new ItemStack(clonedItem, amount);
+}
 
     // ==============================
     // REMOVE ITEMS
@@ -1360,7 +1361,10 @@ public class PlayerInventory : NetworkBehaviour
                 itemId = originalStack.item.itemId,
                 rarity = originalStack.item.rarity,
                 upgradeLevel =
-                    originalStack.item.upgradeLevel
+    originalStack.item.upgradeLevel,
+
+quality =
+    originalStack.item.quality
             };
 
         ItemStack droppedStack =
@@ -1647,4 +1651,194 @@ public class PlayerInventory : NetworkBehaviour
                 return false;
         }
     }
+    public bool TryConvertEssence(
+    EssenceData essence,
+    ItemQuality quality,
+    int quantity = 1)
+{
+    if (!CanModifyInventory ||
+        essence == null ||
+        !essence.IsValidEssence() ||
+        !ItemInstance.IsValidQuality(quality) ||
+        quantity < 1 ||
+        quantity > 100)
+        return false;
+
+    ItemData material = essence.SourceMaterial;
+
+    if (database.GetItem(essence.itemId) != essence ||
+        database.GetItem(material.itemId) != material)
+        return false;
+
+    int requiredAmount =
+        essence.RequiredMaterialAmount * quantity;
+
+    int remainingMaterials = requiredAmount;
+
+    ItemStack[] plannedSlots =
+        new ItemStack[Capacity];
+
+    for (int i = 0; i < Capacity; i++)
+    {
+        InventorySlot slot = inventory.GetSlot(i);
+
+        if (slot == null)
+            return false;
+
+        if (slot.IsEmpty)
+            continue;
+
+        if (!slot.stack.IsValid(database))
+            return false;
+
+        plannedSlots[i] = CloneStack(
+            slot.stack,
+            slot.stack.amount
+        );
+    }
+
+    // Consume matching materials in the planned inventory.
+
+    for (int i = 0; i < plannedSlots.Length; i++)
+    {
+        if (remainingMaterials <= 0)
+            break;
+
+        ItemStack stack = plannedSlots[i];
+
+        if (stack == null)
+            continue;
+
+        if (stack.item.itemId != material.itemId ||
+            stack.item.quality != quality)
+            continue;
+
+        int removed = Mathf.Min(
+            remainingMaterials,
+            stack.amount
+        );
+
+        stack.amount -= removed;
+        remainingMaterials -= removed;
+
+        if (stack.amount <= 0)
+            plannedSlots[i] = null;
+    }
+
+    if (remainingMaterials > 0)
+        return false;
+
+    // Create output essence.
+
+    ItemInstance outputItem =
+        ItemInstance.Create(essence, quality);
+
+    if (outputItem == null ||
+        !outputItem.IsValid(database))
+        return false;
+
+    int remainingEssences = quantity;
+
+    // Merge into matching essence stacks.
+
+    for (int i = 0; i < plannedSlots.Length; i++)
+    {
+        if (remainingEssences <= 0)
+            break;
+
+        ItemStack stack = plannedSlots[i];
+
+        if (stack == null)
+            continue;
+
+        if (stack.item.itemId != essence.itemId ||
+            stack.item.quality != quality ||
+            stack.item.rarity != outputItem.rarity ||
+            stack.item.upgradeLevel != 0)
+            continue;
+
+        int transferred = Mathf.Min(
+            remainingEssences,
+            stack.GetFreeSpace(database)
+        );
+
+        stack.amount += transferred;
+        remainingEssences -= transferred;
+    }
+
+    // Place remaining essences in empty slots.
+
+    for (int i = 0; i < plannedSlots.Length; i++)
+    {
+        if (remainingEssences <= 0)
+            break;
+
+        if (plannedSlots[i] != null)
+            continue;
+
+        int amount = Mathf.Min(
+            remainingEssences,
+            essence.StackLimit
+        );
+
+        ItemInstance newInstance =
+            ItemInstance.Create(essence, quality);
+
+        if (newInstance == null ||
+            !InventoryDuplicateGuard.IsInstanceAvailable(
+                newInstance.instanceId))
+            return false;
+
+        plannedSlots[i] = new ItemStack(
+            newInstance,
+            amount
+        );
+
+        remainingEssences -= amount;
+    }
+
+    if (remainingEssences > 0)
+        return false;
+
+    // Final validation.
+
+    HashSet<string> instanceIds =
+        new HashSet<string>(
+            System.StringComparer.OrdinalIgnoreCase
+        );
+
+    foreach (ItemStack stack in plannedSlots)
+    {
+        if (stack == null)
+            continue;
+
+        if (!stack.IsValid(database))
+            return false;
+
+        if (!instanceIds.Add(stack.item.instanceId))
+            return false;
+    }
+
+    if (!CanModifyInventory)
+        return false;
+
+    // Commit the entire operation.
+
+    for (int i = 0; i < plannedSlots.Length; i++)
+    {
+        inventory.GetSlot(i).stack =
+            plannedSlots[i];
+    }
+
+    SynchronizeInventory();
+
+    Debug.Log(
+        $"[Crafting] Player {OwnerClientId} converted " +
+        $"{requiredAmount}x {material.itemName} " +
+        $"+{(int)quality} into " +
+        $"{quantity}x {essence.itemName}."
+    );
+
+    return true;
+}
 }

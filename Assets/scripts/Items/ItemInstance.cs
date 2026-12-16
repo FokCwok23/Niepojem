@@ -5,29 +5,44 @@ using UnityEngine;
 public class ItemInstance
 {
     public const int MaxUpgradeLevel = 10;
+    public const int MaxQualityLevel = 3;
 
     public string instanceId;
     public string itemId;
+
     public ItemRarity rarity;
 
     [Range(0, MaxUpgradeLevel)]
     public int upgradeLevel;
 
-    // ==============================
-    // EQUIPMENT VALIDATION
-    // ==============================
+    public ItemQuality quality = ItemQuality.Normal;
 
     public static bool IsEquipment(ItemData data)
     {
         return data != null &&
             (data.itemType == ItemType.Weapon ||
              data.itemType == ItemType.Armor ||
-             data.itemType == ItemType.Accessory);
+             data.itemType == ItemType.Accessory ||
+             data.itemType == ItemType.Tool);
     }
 
-    // ==============================
-    // INSTANCE ID VALIDATION
-    // ==============================
+    public static bool IsValidQuality(ItemQuality quality)
+    {
+        return Enum.IsDefined(
+            typeof(ItemQuality),
+            quality
+        );
+    }
+
+    public static bool SupportsQuality(ItemData data)
+    {
+        return data != null && data.SupportsQuality;
+    }
+
+    public int GetQualityLevel()
+    {
+        return (int)quality;
+    }
 
     public static bool IsValidInstanceId(string id)
     {
@@ -38,23 +53,38 @@ public class ItemInstance
         ) && guid != Guid.Empty;
     }
 
-    // ==============================
-    // CREATE INSTANCE
-    // ==============================
-
     public static ItemInstance Create(ItemData data)
+    {
+        return Create(data, ItemQuality.Normal);
+    }
+
+    public static ItemInstance Create(
+        ItemData data,
+        ItemQuality quality)
     {
         if (data == null ||
             !ItemDatabase.IsValidItemId(data.itemId) ||
             !Enum.IsDefined(typeof(ItemType), data.itemType) ||
-            !Enum.IsDefined(typeof(ItemRarity), data.rarity))
+            !Enum.IsDefined(typeof(ItemRarity), data.rarity) ||
+            !Enum.IsDefined(typeof(ItemTier), data.tier) ||
+            !IsValidQuality(quality))
+            return null;
+
+        if (!SupportsQuality(data) &&
+            quality != ItemQuality.Normal)
+            return null;
+
+        if (data.itemType == ItemType.Tool &&
+            (!(data is ToolData tool) ||
+             !tool.IsValidTool()))
             return null;
 
         ItemInstance instance = new ItemInstance
         {
             instanceId = Guid.NewGuid().ToString("D"),
             itemId = data.itemId,
-            upgradeLevel = 0
+            upgradeLevel = 0,
+            quality = quality
         };
 
         if (IsEquipment(data))
@@ -70,10 +100,6 @@ public class ItemInstance
         return instance;
     }
 
-    // ==============================
-    // GET ITEM DATA
-    // ==============================
-
     public ItemData GetData(ItemDatabase database)
     {
         return database == null
@@ -81,9 +107,19 @@ public class ItemInstance
             : database.GetItem(itemId);
     }
 
-    // ==============================
-    // VALIDATION
-    // ==============================
+    public ItemTier GetTier(ItemDatabase database)
+    {
+        ItemData data = GetData(database);
+
+        return data != null
+            ? data.tier
+            : ItemTier.None;
+    }
+
+    public int GetTierLevel(ItemDatabase database)
+    {
+        return (int)GetTier(database);
+    }
 
     public bool IsValid(ItemDatabase database)
     {
@@ -97,23 +133,26 @@ public class ItemInstance
         if (data == null)
             return false;
 
-        if (!Enum.IsDefined(
-            typeof(ItemType),
-            data.itemType))
+        if (!Enum.IsDefined(typeof(ItemType), data.itemType) ||
+            !Enum.IsDefined(typeof(ItemRarity), data.rarity) ||
+            !Enum.IsDefined(typeof(ItemRarity), rarity) ||
+            !Enum.IsDefined(typeof(ItemTier), data.tier))
             return false;
 
-        if (!Enum.IsDefined(
-            typeof(ItemRarity),
-            data.rarity))
+        if (!IsValidQuality(quality))
             return false;
 
-        if (!Enum.IsDefined(
-            typeof(ItemRarity),
-            rarity))
+        if (!SupportsQuality(data) &&
+            quality != ItemQuality.Normal)
             return false;
 
         if (upgradeLevel < 0 ||
             upgradeLevel > MaxUpgradeLevel)
+            return false;
+
+        if (data.itemType == ItemType.Tool &&
+            (!(data is ToolData tool) ||
+             !tool.IsValidTool()))
             return false;
 
         if (!IsEquipment(data))
@@ -125,10 +164,6 @@ public class ItemInstance
 
         return true;
     }
-
-    // ==============================
-    // UPGRADE
-    // ==============================
 
     public bool CanUpgrade(ItemDatabase database)
     {
@@ -146,10 +181,6 @@ public class ItemInstance
 
         return true;
     }
-
-    // ==============================
-    // RARITY MULTIPLIER
-    // ==============================
 
     public float GetRarityMultiplier()
     {
@@ -175,10 +206,6 @@ public class ItemInstance
         }
     }
 
-    // ==============================
-    // UPGRADE MULTIPLIER
-    // ==============================
-
     public float GetUpgradeMultiplier()
     {
         return 1f +
@@ -200,16 +227,20 @@ public class ItemInstance
         return baseStat * GetTotalMultiplier();
     }
 
-    // ==============================
-    // DISPLAY NAME
-    // ==============================
-
     public string GetDisplayName(ItemDatabase database)
     {
         ItemData data = GetData(database);
 
         if (data == null)
             return itemId;
+
+        if (SupportsQuality(data))
+        {
+            return data.itemName +
+                (quality != ItemQuality.Normal
+                    ? " +" + (int)quality
+                    : "");
+        }
 
         return data.itemName +
             (upgradeLevel > 0
