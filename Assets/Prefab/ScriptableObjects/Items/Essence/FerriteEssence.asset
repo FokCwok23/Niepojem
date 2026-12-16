@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: ferrite_essence
   itemName: Ferrite Essence
   description: Ferrite Essence
-  icon: {fileID: -390686139217686285, guid: 7732af9a28d7c7d4092f761118615360, type: 3}
+  icon: {fileID: -390686139217686285, guid: 7da8572b6fca15e40ac3fbc274a5f443, type: 3}
   itemType: 7
   rarity: 0
   tier: 1

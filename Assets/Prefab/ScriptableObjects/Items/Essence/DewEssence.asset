@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: dew_essence
   itemName: Dew Essence
   description: Dew Essence
-  icon: {fileID: 1024655276114260885, guid: fa737edca2b37c548be626dc300c67a0, type: 3}
+  icon: {fileID: 1024655276114260885, guid: 8001f2bf8aa693a4b89a4b805960fb86, type: 3}
   itemType: 7
   rarity: 0
   tier: 1

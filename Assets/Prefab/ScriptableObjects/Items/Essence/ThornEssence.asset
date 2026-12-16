@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: thorn_essence
   itemName: Thorn Essence
   description: Ferrite Essence
-  icon: {fileID: -2577918033193371515, guid: ffa62613a3f55a64ab7ccd889bb27ad2, type: 3}
+  icon: {fileID: -2577918033193371515, guid: 31661392853cec044a9b2e16cdab93d8, type: 3}
   itemType: 7
   rarity: 0
   tier: 1
