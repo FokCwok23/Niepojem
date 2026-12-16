@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: fang_essence
   itemName: Fang Essence
   description: Fang Essence
-  icon: {fileID: -61656697250700970, guid: c90a80a45b1d08f489184d731f0c2bb0, type: 3}
+  icon: {fileID: -6291301178070915134, guid: 6e60e4f77d31ae048910950719d38a68, type: 3}
   itemType: 7
   rarity: 0
   tier: 1
