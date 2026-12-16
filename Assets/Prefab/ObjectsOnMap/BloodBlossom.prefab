@@ -231,7 +231,7 @@ MonoBehaviour:
   spawner: {fileID: 0}
   breakParticlesPrefab: {fileID: 2281307741036615672, guid: 8fcc42fc82b96d345b3a453f83b80a73, type: 3}
   particleFadeOutTime: 2.5
-  effectScaleMultiplier: 2
+  effectScaleMultiplier: 1
 --- !u!1 &7048919404968768832
 GameObject:
   m_ObjectHideFlags: 0

@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: Blood_Blossom
   itemName: Blood Blossom Flower
   description: 
-  icon: {fileID: -3717824875278203479, guid: 872cecab7eef9f64a93de364a2b4ff03, type: 3}
+  icon: {fileID: 21300000, guid: 872cecab7eef9f64a93de364a2b4ff03, type: 3}
   itemType: 4
   rarity: 0
   stackable: 1
