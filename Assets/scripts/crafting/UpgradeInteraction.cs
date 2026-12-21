@@ -38,13 +38,26 @@ public class UpgradeInteraction : MonoBehaviour
         if (upgradeUI == null)
             return;
 
+        bool wPressed = WPressed();
+        bool shiftPressed = ShiftPressed();
+
         if (upgradeUI.IsOpen && EscapePressed())
         {
             upgradeUI.Close();
             return;
         }
 
-        if (!InteractionPressed())
+        if (shiftPressed)
+        {
+            if (wPressed && upgradeUI.IsOpen)
+            {
+                upgradeUI.Close();
+            }
+
+            return;
+        }
+
+        if (!wPressed)
             return;
 
         Log("W pressed.");
@@ -58,13 +71,27 @@ public class UpgradeInteraction : MonoBehaviour
         TryOpenStation();
     }
 
-    private bool InteractionPressed()
+    private bool WPressed()
     {
 #if ENABLE_INPUT_SYSTEM
         return Keyboard.current != null &&
                Keyboard.current.wKey.wasPressedThisFrame;
 #else
         return Input.GetKeyDown(KeyCode.W);
+#endif
+    }
+
+    private bool ShiftPressed()
+    {
+#if ENABLE_INPUT_SYSTEM
+        Keyboard keyboard = Keyboard.current;
+
+        return keyboard != null &&
+               (keyboard.leftShiftKey.isPressed ||
+                keyboard.rightShiftKey.isPressed);
+#else
+        return Input.GetKey(KeyCode.LeftShift) ||
+               Input.GetKey(KeyCode.RightShift);
 #endif
     }
 
@@ -119,7 +146,6 @@ public class UpgradeInteraction : MonoBehaviour
         Log($"Found stations: {stations.Length}");
 
         UpgradeStation nearestStation = null;
-
         float nearestDistance = float.MaxValue;
 
         foreach (UpgradeStation station in stations)

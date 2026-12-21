@@ -6,7 +6,7 @@ public class AlchemyInteraction : MonoBehaviour
     [SerializeField] private AlchemyUI alchemyUI;
 
     [SerializeField] private KeyCode interactionKey =
-        KeyCode.H;
+        KeyCode.W;
 
     private void Awake()
     {
@@ -16,8 +16,25 @@ public class AlchemyInteraction : MonoBehaviour
 
     private void Update()
     {
-        if (alchemyUI == null ||
-            !Input.GetKeyDown(interactionKey))
+        if (alchemyUI == null)
+            return;
+
+        bool shiftPressed =
+            Input.GetKey(KeyCode.LeftShift) ||
+            Input.GetKey(KeyCode.RightShift);
+
+        if (shiftPressed)
+        {
+            if (Input.GetKeyDown(KeyCode.W) &&
+                alchemyUI.IsOpen)
+            {
+                alchemyUI.Close();
+            }
+
+            return;
+        }
+
+        if (!Input.GetKeyDown(interactionKey))
             return;
 
         if (alchemyUI.IsOpen)
@@ -67,7 +84,6 @@ public class AlchemyInteraction : MonoBehaviour
             );
 
         AlchemyTable nearest = null;
-
         float nearestDistance = float.MaxValue;
 
         foreach (AlchemyTable table in tables)

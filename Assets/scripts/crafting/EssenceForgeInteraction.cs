@@ -7,12 +7,29 @@ public class EssenceForgeInteraction : MonoBehaviour
     private EssenceForgeUI forgeUI;
 
     [SerializeField]
-    private KeyCode interactionKey = KeyCode.G;
+    private KeyCode interactionKey = KeyCode.W;
 
     private void Update()
     {
-        if (forgeUI == null ||
-            !Input.GetKeyDown(interactionKey))
+        if (forgeUI == null)
+            return;
+
+        bool shiftPressed =
+            Input.GetKey(KeyCode.LeftShift) ||
+            Input.GetKey(KeyCode.RightShift);
+
+        if (shiftPressed)
+        {
+            if (Input.GetKeyDown(KeyCode.W) &&
+                forgeUI.IsOpen)
+            {
+                forgeUI.Close();
+            }
+
+            return;
+        }
+
+        if (!Input.GetKeyDown(interactionKey))
             return;
 
         if (forgeUI.IsOpen)
@@ -32,7 +49,9 @@ public class EssenceForgeInteraction : MonoBehaviour
         NetworkObject player =
             manager.LocalClient.PlayerObject;
 
-        if (player == null || !player.IsSpawned)
+        if (player == null ||
+            !player.IsSpawned ||
+            !player.IsOwner)
             return;
 
         EssenceForge[] forges =
@@ -41,12 +60,12 @@ public class EssenceForgeInteraction : MonoBehaviour
             );
 
         EssenceForge closest = null;
-
         float closestDistance = float.MaxValue;
 
         foreach (EssenceForge forge in forges)
         {
-            if (!forge.IsSpawned ||
+            if (forge == null ||
+                !forge.IsSpawned ||
                 !forge.IsInRange(player.transform))
                 continue;
 

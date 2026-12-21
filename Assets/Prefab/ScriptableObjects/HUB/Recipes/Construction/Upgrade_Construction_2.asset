@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d373f0e36f4e2b46a7be22a961245d6, type: 3}
+  m_Name: Upgrade_Construction_2
+  m_EditorClassIdentifier: 
+  recipeId: upgrade_construction_2
+  structure: {fileID: 11400000, guid: d11f998d569456448acca139d6f73fb5, type: 2}
+  operation: 1
+  requiredLevel: 1
+  targetLevel: 2
+  ingredients:
+  - material: {fileID: 11400000, guid: 1065ecdc741d9664d9d034d4a70d8757, type: 2}
+    amount: 1
+  - material: {fileID: 11400000, guid: d7f1d461365d929488d7fd244249df32, type: 2}
+    amount: 1

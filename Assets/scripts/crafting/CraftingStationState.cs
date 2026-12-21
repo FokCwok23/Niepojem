@@ -5,56 +5,70 @@ using Unity.Netcode;
 [RequireComponent(typeof(NetworkObject))]
 public class CraftingStationState : NetworkBehaviour
 {
-    [Header("Identification")]
-    [SerializeField] private string stationId;
-    [SerializeField] private CraftingStationType stationType;
+    [Header("Identity")]
+    [SerializeField]
+    private string stationId;
 
-    [Header("NPC")]
-    [SerializeField] private bool requiresNPC = true;
-    [SerializeField] private GameObject npcVisual;
+    [SerializeField]
+    private CraftingStationType stationType;
 
-    [Header("Station Visual")]
-    [SerializeField] private GameObject stationVisual;
+    [Header("Requirements")]
+    [SerializeField]
+    private bool requiresNPC = true;
+
+    [Header("Legacy Visuals")]
+    [SerializeField]
+    private GameObject npcVisual;
+
+    [SerializeField]
+    private GameObject stationVisual;
 
     [Header("Testing")]
-    [SerializeField] private bool startWithBlueprint;
-    [SerializeField] private bool startBuilt;
-    [SerializeField] private bool startWithNPC;
+    [SerializeField]
+    private bool startWithBlueprint;
 
-    private readonly NetworkVariable<int> level = new(
-        0,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
+    [SerializeField]
+    private bool startBuilt;
 
-    private readonly NetworkVariable<bool> blueprint = new(
-        false,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
+    [SerializeField]
+    private bool startWithNPC;
 
-    private readonly NetworkVariable<bool> built = new(
-        false,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
+    private readonly NetworkVariable<int> level =
+        new NetworkVariable<int>(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
 
-    private readonly NetworkVariable<bool> npc = new(
-        false,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
+    private readonly NetworkVariable<bool> blueprint =
+        new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
+
+    private readonly NetworkVariable<bool> built =
+        new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
+
+    private readonly NetworkVariable<bool> npc =
+        new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
 
     public string StationId => stationId;
 
-    public CraftingStationType StationType =>
-        stationType;
+    public CraftingStationType StationType => stationType;
 
     public CraftingStationLevel Level =>
         (CraftingStationLevel)level.Value;
 
-    public bool BlueprintUnlocked =>
-        blueprint.Value;
+    public bool BlueprintUnlocked => blueprint.Value;
 
     public bool IsBuilt => built.Value;
 
@@ -66,12 +80,30 @@ public class CraftingStationState : NetworkBehaviour
         GetAccessResult() ==
         CraftingStationAccessResult.Available;
 
+    public bool CanRestore =>
+        IsSpawned &&
+        IsConfigurationValid() &&
+        BlueprintUnlocked &&
+        !IsBuilt;
+
+    public bool CanUpgrade =>
+        IsSpawned &&
+        IsConfigurationValid() &&
+        BlueprintUnlocked &&
+        IsBuilt &&
+        level.Value >= 0 &&
+        level.Value < 3;
+
+    public HUBStructureLevel VisualLevel =>
+        HUBStructureConstants.GetVisualLevel(
+            IsBuilt,
+            Level
+        );
+
     public event Action OnStateChanged;
 
     public override void OnNetworkSpawn()
     {
-        base.OnNetworkSpawn();
-
         if (IsServer)
         {
             level.Value = 0;
@@ -84,55 +116,112 @@ public class CraftingStationState : NetworkBehaviour
             npc.Value = startWithNPC;
         }
 
-        level.OnValueChanged += HandleLevelChanged;
+        level.OnValueChanged += OnLevelChanged;
+        blueprint.OnValueChanged += OnFlagChanged;
+        built.OnValueChanged += OnFlagChanged;
+        npc.OnValueChanged += OnFlagChanged;
 
-        blueprint.OnValueChanged += HandleBoolChanged;
-        built.OnValueChanged += HandleBoolChanged;
-        npc.OnValueChanged += HandleBoolChanged;
+        if (!IsConfigurationValid())
+        {
+            Debug.LogError(
+                $"[CraftingStationState] Invalid " +
+                $"configuration: {stationId}",
+                this
+            );
+        }
 
-        RefreshVisuals();
+        RefreshState();
     }
 
     public override void OnNetworkDespawn()
     {
-        level.OnValueChanged -= HandleLevelChanged;
+        level.OnValueChanged -= OnLevelChanged;
+        blueprint.OnValueChanged -= OnFlagChanged;
+        built.OnValueChanged -= OnFlagChanged;
+        npc.OnValueChanged -= OnFlagChanged;
+    }
 
-        blueprint.OnValueChanged -= HandleBoolChanged;
-        built.OnValueChanged -= HandleBoolChanged;
-        npc.OnValueChanged -= HandleBoolChanged;
+    private void OnLevelChanged(int previous, int current)
+    {
+        RefreshState();
+    }
 
-        base.OnNetworkDespawn();
+    private void OnFlagChanged(bool previous, bool current)
+    {
+        RefreshState();
+    }
+
+    private void RefreshState()
+    {
+        RefreshVisuals();
+
+        OnStateChanged?.Invoke();
+    }
+
+    private void RefreshVisuals()
+    {
+        if (stationVisual != null &&
+            stationVisual != gameObject &&
+            stationVisual.transform.IsChildOf(transform))
+        {
+            stationVisual.SetActive(IsBuilt);
+        }
+
+        if (npcVisual != null &&
+            npcVisual != gameObject &&
+            npcVisual.transform.IsChildOf(transform))
+        {
+            npcVisual.SetActive(
+                IsBuilt && NPCUnlocked
+            );
+        }
+    }
+
+    public bool IsConfigurationValid()
+    {
+        return
+            HUBStructureConstants.IsValidId(stationId) &&
+            Enum.IsDefined(
+                typeof(CraftingStationType),
+                stationType
+            ) &&
+            HUBStructureConstants.IsValidBuiltLevel(
+                level.Value
+            );
     }
 
     public CraftingStationAccessResult GetAccessResult()
     {
-        if (!IsSpawned ||
-            string.IsNullOrWhiteSpace(stationId) ||
-            !Enum.IsDefined(
-                typeof(CraftingStationType),
-                stationType) ||
-            !Enum.IsDefined(
-                typeof(CraftingStationLevel),
-                Level))
+        if (!IsSpawned || !IsConfigurationValid())
         {
             return CraftingStationAccessResult.InvalidStation;
         }
 
         if (!BlueprintUnlocked)
+        {
             return CraftingStationAccessResult.BlueprintLocked;
+        }
 
         if (!IsBuilt)
+        {
             return CraftingStationAccessResult.NotBuilt;
+        }
 
-        if (requiresNPC && !NPCUnlocked)
+        if (RequiresNPC && !NPCUnlocked)
+        {
             return CraftingStationAccessResult.MissingNPC;
+        }
 
         return CraftingStationAccessResult.Available;
     }
 
+    // Called only by trusted server-side systems.
     public bool UnlockBlueprint()
     {
-        if (!IsServer || !IsSpawned)
+        if (!IsServer ||
+            !IsSpawned ||
+            !IsConfigurationValid() ||
+            BlueprintUnlocked)
             return false;
 
         blueprint.Value = true;
@@ -140,9 +229,13 @@ public class CraftingStationState : NetworkBehaviour
         return true;
     }
 
+    // Called by the future NPC rescue / quest system.
     public bool UnlockNPC()
     {
-        if (!IsServer || !IsSpawned)
+        if (!IsServer ||
+            !IsSpawned ||
+            !IsConfigurationValid() ||
+            NPCUnlocked)
             return false;
 
         npc.Value = true;
@@ -150,26 +243,28 @@ public class CraftingStationState : NetworkBehaviour
         return true;
     }
 
+    // The construction transaction will call this
+    // after validating and consuming materials.
     public bool BuildStation()
     {
         if (!IsServer ||
-            !IsSpawned ||
-            !BlueprintUnlocked ||
-            IsBuilt)
+            !IsHost ||
+            !CanRestore)
             return false;
 
         level.Value = 0;
+
         built.Value = true;
 
         return true;
     }
 
+    // Does NOT require the target station's NPC.
     public bool UpgradeStationLevel()
     {
         if (!IsServer ||
-            !IsSpawned ||
-            !CanUse ||
-            level.Value >= 3)
+            !IsHost ||
+            !CanUpgrade)
             return false;
 
         level.Value++;
@@ -177,28 +272,19 @@ public class CraftingStationState : NetworkBehaviour
         return true;
     }
 
+    // Demolishing is intentionally disabled.
+    // Kept for compatibility with older scripts.
     public bool DemolishStation()
     {
-        if (!IsServer ||
-            !IsSpawned ||
-            !IsBuilt)
-            return false;
-
-        built.Value = false;
-        level.Value = 0;
-
-        return true;
+        return false;
     }
 
     public CraftingStationProgressData CaptureState()
     {
-        if (!IsServer || !IsSpawned)
-            return null;
-
         return new CraftingStationProgressData
         {
-            stationId = stationId,
-            stationType = stationType,
+            stationId = StationId,
+            stationType = StationType,
             level = Level,
             blueprintUnlocked = BlueprintUnlocked,
             isBuilt = IsBuilt,
@@ -215,104 +301,88 @@ public class CraftingStationState : NetworkBehaviour
             !data.IsValid())
             return false;
 
-        if (data.stationId != stationId ||
-            data.stationType != stationType)
+        if (data.stationId != StationId ||
+            data.stationType != StationType)
             return false;
 
-        built.Value = false;
+        if (!HUBStructureConstants.IsValidStationLevel(
+            data.level))
+            return false;
 
-        blueprint.Value =
-            data.blueprintUnlocked;
+        if (data.isBuilt &&
+            !data.blueprintUnlocked)
+            return false;
 
-        npc.Value =
-            data.npcUnlocked;
+        if (!data.isBuilt &&
+            data.level != CraftingStationLevel.Level0)
+            return false;
 
-        level.Value =
-            (int)data.level;
+        blueprint.Value = data.blueprintUnlocked;
 
-        built.Value =
-            data.isBuilt;
+        npc.Value = data.npcUnlocked;
 
-        RefreshVisuals();
+        level.Value = (int)data.level;
+
+        built.Value = data.isBuilt;
+
+        RefreshState();
 
         return true;
     }
 
-    private void HandleLevelChanged(
-        int previous,
-        int current)
-    {
-        RefreshVisuals();
-    }
-
-    private void HandleBoolChanged(
-        bool previous,
-        bool current)
-    {
-        RefreshVisuals();
-    }
-
-    private void RefreshVisuals()
-    {
-        if (stationVisual != null &&
-            stationVisual != gameObject)
-        {
-            stationVisual.SetActive(IsBuilt);
-        }
-
-        if (npcVisual != null &&
-            npcVisual != gameObject)
-        {
-            npcVisual.SetActive(
-                IsBuilt && NPCUnlocked
-            );
-        }
-
-        OnStateChanged?.Invoke();
-    }
+#if UNITY_EDITOR
 
     [ContextMenu("TEST/Unlock Blueprint")]
     private void TestUnlockBlueprint()
     {
-        UnlockBlueprint();
+        Debug.Log(
+            $"[{stationId}] Unlock Blueprint: " +
+            UnlockBlueprint()
+        );
     }
 
     [ContextMenu("TEST/Unlock NPC")]
     private void TestUnlockNPC()
     {
-        UnlockNPC();
+        Debug.Log(
+            $"[{stationId}] Unlock NPC: " +
+            UnlockNPC()
+        );
     }
 
     [ContextMenu("TEST/Build Station")]
     private void TestBuildStation()
     {
-        BuildStation();
+        Debug.Log(
+            $"[{stationId}] Build Station: " +
+            BuildStation()
+        );
     }
 
-[ContextMenu("TEST/Upgrade Station")]
-private void TestUpgradeStation()
-{
-    if (UpgradeStationLevel())
+    [ContextMenu("TEST/Upgrade Station")]
+    private void TestUpgradeStation()
     {
         Debug.Log(
-            $"[Station] {stationId} upgraded to Level {(int)Level}"
+            $"[{stationId}] Upgrade Station: " +
+            UpgradeStationLevel()
         );
     }
-    else
-    {
-        Debug.LogWarning(
-            $"[Station] Upgrade failed! " +
-            $"Server: {IsServer}, " +
-            $"Spawned: {IsSpawned}, " +
-            $"Level: {(int)Level}, " +
-            $"Access: {GetAccessResult()}"
-        );
-    }
-}
 
-    [ContextMenu("TEST/Demolish Station")]
-    private void TestDemolishStation()
+    [ContextMenu("TEST/Reset Station")]
+    private void TestResetStation()
     {
-        DemolishStation();
+        if (!IsServer || !IsSpawned)
+            return;
+
+        built.Value = false;
+        level.Value = 0;
+        blueprint.Value = false;
+        npc.Value = false;
+
+        RefreshState();
+
+        Debug.Log($"[{stationId}] Station reset.");
     }
+
+#endif
 }

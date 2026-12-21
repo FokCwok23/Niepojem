@@ -25,10 +25,25 @@ public class EssenceExtractorInteraction : MonoBehaviour
 
     private void Update()
     {
-        if (!Input.GetKeyDown(interactionKey))
+        if (extractorUI == null)
             return;
 
-        if (extractorUI == null)
+        bool shiftPressed =
+            Input.GetKey(KeyCode.LeftShift) ||
+            Input.GetKey(KeyCode.RightShift);
+
+        if (shiftPressed)
+        {
+            if (Input.GetKeyDown(KeyCode.W) &&
+                extractorUI.IsOpen)
+            {
+                extractorUI.Close();
+            }
+
+            return;
+        }
+
+        if (!Input.GetKeyDown(interactionKey))
             return;
 
         if (extractorUI.IsOpen)
@@ -48,7 +63,9 @@ public class EssenceExtractorInteraction : MonoBehaviour
         NetworkObject player =
             manager.LocalClient.PlayerObject;
 
-        if (player == null || !player.IsSpawned)
+        if (player == null ||
+            !player.IsSpawned ||
+            !player.IsOwner)
             return;
 
         PlayerStats stats =
@@ -62,6 +79,7 @@ public class EssenceExtractorInteraction : MonoBehaviour
         RefreshExtractors();
 
         EssenceExtractor closest = null;
+
         float closestDistance = float.MaxValue;
 
         foreach (EssenceExtractor extractor in extractors)

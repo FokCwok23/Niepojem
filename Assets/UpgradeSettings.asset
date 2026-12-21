@@ -54,12 +54,15 @@ MonoBehaviour:
     downgradeChance: 30
     baseMaterialCost: 150
   stationBonuses:
-  - stationLevel: 1
+  - stationLevel: 0
     successBonus: 0
     downgradeReduction: 0
-  - stationLevel: 2
+  - stationLevel: 1
     successBonus: 10
     downgradeReduction: 10
-  - stationLevel: 3
+  - stationLevel: 2
     successBonus: 20
     downgradeReduction: 20
+  - stationLevel: 3
+    successBonus: 30
+    downgradeReduction: 30
