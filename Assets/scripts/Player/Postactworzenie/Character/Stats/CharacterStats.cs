@@ -1,4 +1,5 @@
 using System;
+using UnityEngine.Serialization;
 
 [Serializable]
 public class CharacterStats
@@ -7,7 +8,9 @@ public class CharacterStats
     public int dexterity = 0;
     public int intelligence = 0;
     public int vitality = 0;
-    public int luck = 0;
+    [FormerlySerializedAs("luck")]
+    public int precision = 0;
+    public int faith = 0;
 
     public CharacterStats()
     {
@@ -18,13 +21,15 @@ public class CharacterStats
         int dexterity,
         int intelligence,
         int vitality,
-        int luck)
+        int precision,
+        int faith)
     {
         this.strength = strength;
         this.dexterity = dexterity;
         this.intelligence = intelligence;
         this.vitality = vitality;
-        this.luck = luck;
+        this.precision = precision;
+        this.faith = faith;
     }
 
     public static CharacterStats operator +(
@@ -36,7 +41,8 @@ public class CharacterStats
             a.dexterity + b.dexterity,
             a.intelligence + b.intelligence,
             a.vitality + b.vitality,
-            a.luck + b.luck
+            a.precision + b.precision,
+            a.faith + b.faith
         );
     }
 
@@ -49,7 +55,8 @@ public class CharacterStats
             stats.dexterity * multiplier,
             stats.intelligence * multiplier,
             stats.vitality * multiplier,
-            stats.luck * multiplier
+            stats.precision * multiplier,
+            stats.faith * multiplier
         );
     }
 }

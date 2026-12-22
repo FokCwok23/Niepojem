@@ -16,76 +16,61 @@ public class PlayerStats : NetworkBehaviour
 
     private PlayerEquipment equipment;
 
-    private CharacterStats baseStats =
-        new CharacterStats();
+    private CharacterStats baseStats = new CharacterStats();
 
-    // ==============================
     // PRIMARY STATISTICS
-    // ==============================
 
     public NetworkVariable<int> Strength = new(0);
     public NetworkVariable<int> Dexterity = new(0);
     public NetworkVariable<int> Intelligence = new(0);
     public NetworkVariable<int> Vitality = new(0);
-    public NetworkVariable<int> Luck = new(0);
+    public NetworkVariable<int> Precision = new(0);
+    public NetworkVariable<int> Faith = new(0);
 
-    // ==============================
     // BASE STATISTICS
-    // ==============================
 
     public NetworkVariable<int> BaseStrength = new(0);
     public NetworkVariable<int> BaseDexterity = new(0);
     public NetworkVariable<int> BaseIntelligence = new(0);
     public NetworkVariable<int> BaseVitality = new(0);
-    public NetworkVariable<int> BaseLuck = new(0);
+    public NetworkVariable<int> BasePrecision = new(0);
+    public NetworkVariable<int> BaseFaith = new(0);
 
-    // ==============================
     // EQUIPMENT BONUSES
-    // ==============================
 
     public NetworkVariable<int> EquipmentStrength = new(0);
     public NetworkVariable<int> EquipmentDexterity = new(0);
     public NetworkVariable<int> EquipmentIntelligence = new(0);
     public NetworkVariable<int> EquipmentVitality = new(0);
-    public NetworkVariable<int> EquipmentLuck = new(0);
+    public NetworkVariable<int> EquipmentPrecision = new(0);
+    public NetworkVariable<int> EquipmentFaith = new(0);
 
-    // ==============================
     // HEALTH
-    // ==============================
 
     public NetworkVariable<int> MaxHealth = new(0);
     public NetworkVariable<int> CurrentHealth = new(0);
 
-    // ==============================
     // MANA
-    // ==============================
 
     public NetworkVariable<int> MaxMana = new(0);
     public NetworkVariable<int> CurrentMana = new(0);
 
-    // ==============================
     // STAMINA
-    // ==============================
 
     public NetworkVariable<int> MaxStamina = new(0);
     public NetworkVariable<int> CurrentStamina = new(0);
 
-    // ==============================
     // DEFENSIVE STATISTICS
-    // ==============================
 
     public NetworkVariable<int> Armor = new(0);
     public NetworkVariable<int> MagicResistance = new(0);
 
-    // ==============================
     // CHARACTER STATE
-    // ==============================
 
     public NetworkVariable<PlayerLifeState> LifeState =
         new(PlayerLifeState.Alive);
 
     public NetworkVariable<bool> IsDead = new(false);
-
     public NetworkVariable<bool> IsInitialized = new(false);
 
     public bool IsAlive =>
@@ -97,9 +82,7 @@ public class PlayerStats : NetworkBehaviour
     public bool IsPermanentlyDead =>
         LifeState.Value == PlayerLifeState.Dead;
 
-    // ==============================
     // UNITY LIFECYCLE
-    // ==============================
 
     private void Awake()
     {
@@ -144,9 +127,7 @@ public class PlayerStats : NetworkBehaviour
         base.OnNetworkDespawn();
     }
 
-    // ==============================
     // INITIALIZATION
-    // ==============================
 
     public void InitializeStats(
         CharacterStats stats,
@@ -159,7 +140,6 @@ public class PlayerStats : NetworkBehaviour
             return;
 
         SetBaseStats(stats);
-
         RecalculateTotalStats();
 
         CurrentHealth.Value =
@@ -186,12 +166,9 @@ public class PlayerStats : NetworkBehaviour
 
             : MaxMana.Value;
 
-        CurrentStamina.Value =
-            MaxStamina.Value;
+        CurrentStamina.Value = MaxStamina.Value;
 
-        LifeState.Value =
-            PlayerLifeState.Alive;
-
+        LifeState.Value = PlayerLifeState.Alive;
         IsDead.Value = false;
 
         lastStaminaUseTime = Time.time;
@@ -200,9 +177,7 @@ public class PlayerStats : NetworkBehaviour
         IsInitialized.Value = true;
     }
 
-    // ==============================
     // BASE STATISTICS
-    // ==============================
 
     private void SetBaseStats(CharacterStats stats)
     {
@@ -214,23 +189,16 @@ public class PlayerStats : NetworkBehaviour
             Mathf.Max(0, stats.dexterity),
             Mathf.Max(0, stats.intelligence),
             Mathf.Max(0, stats.vitality),
-            Mathf.Max(0, stats.luck)
+            Mathf.Max(0, stats.precision),
+            Mathf.Max(0, stats.faith)
         );
 
-        BaseStrength.Value =
-            baseStats.strength;
-
-        BaseDexterity.Value =
-            baseStats.dexterity;
-
-        BaseIntelligence.Value =
-            baseStats.intelligence;
-
-        BaseVitality.Value =
-            baseStats.vitality;
-
-        BaseLuck.Value =
-            baseStats.luck;
+        BaseStrength.Value = baseStats.strength;
+        BaseDexterity.Value = baseStats.dexterity;
+        BaseIntelligence.Value = baseStats.intelligence;
+        BaseVitality.Value = baseStats.vitality;
+        BasePrecision.Value = baseStats.precision;
+        BaseFaith.Value = baseStats.faith;
     }
 
     public CharacterStats GetBaseStats()
@@ -240,7 +208,8 @@ public class PlayerStats : NetworkBehaviour
             BaseDexterity.Value,
             BaseIntelligence.Value,
             BaseVitality.Value,
-            BaseLuck.Value
+            BasePrecision.Value,
+            BaseFaith.Value
         );
     }
 
@@ -251,7 +220,8 @@ public class PlayerStats : NetworkBehaviour
             EquipmentDexterity.Value,
             EquipmentIntelligence.Value,
             EquipmentVitality.Value,
-            EquipmentLuck.Value
+            EquipmentPrecision.Value,
+            EquipmentFaith.Value
         );
     }
 
@@ -262,13 +232,12 @@ public class PlayerStats : NetworkBehaviour
             Dexterity.Value,
             Intelligence.Value,
             Vitality.Value,
-            Luck.Value
+            Precision.Value,
+            Faith.Value
         );
     }
 
-    // ==============================
     // LEVEL UP / STAT ALLOCATION
-    // ==============================
 
     public void RefreshProgressionStats(
         CharacterStats stats)
@@ -281,13 +250,10 @@ public class PlayerStats : NetworkBehaviour
             return;
 
         SetBaseStats(stats);
-
         RecalculateTotalStats();
     }
 
-    // ==============================
     // EQUIPMENT INTEGRATION
-    // ==============================
 
     private void HandleEquipmentChanged()
     {
@@ -304,17 +270,14 @@ public class PlayerStats : NetworkBehaviour
         RecalculateTotalStats();
     }
 
-    // ==============================
     // TOTAL STAT CALCULATION
-    // ==============================
 
     private void RecalculateTotalStats()
     {
         if (!IsServer || !IsSpawned)
             return;
 
-        CharacterStats bonuses =
-            new CharacterStats();
+        CharacterStats bonuses = new CharacterStats();
 
         int totalArmor = 0;
         int totalMagicResistance = 0;
@@ -324,30 +287,21 @@ public class PlayerStats : NetworkBehaviour
             equipment.IsEquipmentInitialized.Value &&
             !IsPermanentlyDead)
         {
-            bonuses =
-                equipment.GetTotalStatBonuses();
+            bonuses = equipment.GetTotalStatBonuses()
+                ?? new CharacterStats();
 
-            totalArmor =
-                equipment.GetTotalArmor();
+            totalArmor = equipment.GetTotalArmor();
 
             totalMagicResistance =
                 equipment.GetTotalMagicResistance();
         }
 
-        EquipmentStrength.Value =
-            bonuses.strength;
-
-        EquipmentDexterity.Value =
-            bonuses.dexterity;
-
-        EquipmentIntelligence.Value =
-            bonuses.intelligence;
-
-        EquipmentVitality.Value =
-            bonuses.vitality;
-
-        EquipmentLuck.Value =
-            bonuses.luck;
+        EquipmentStrength.Value = bonuses.strength;
+        EquipmentDexterity.Value = bonuses.dexterity;
+        EquipmentIntelligence.Value = bonuses.intelligence;
+        EquipmentVitality.Value = bonuses.vitality;
+        EquipmentPrecision.Value = bonuses.precision;
+        EquipmentFaith.Value = bonuses.faith;
 
         Strength.Value = CombineStat(
             baseStats.strength,
@@ -369,58 +323,59 @@ public class PlayerStats : NetworkBehaviour
             bonuses.vitality
         );
 
-        Luck.Value = CombineStat(
-            baseStats.luck,
-            bonuses.luck
+        Precision.Value = CombineStat(
+            baseStats.precision,
+            bonuses.precision
         );
 
-        Armor.Value =
-            Mathf.Max(0, totalArmor);
+        Faith.Value = CombineStat(
+            baseStats.faith,
+            bonuses.faith
+        );
+
+        Armor.Value = Mathf.Max(0, totalArmor);
 
         MagicResistance.Value =
             Mathf.Max(0, totalMagicResistance);
 
         MaxHealth.Value = CalculateResource(
-            100,
+            2,
             Vitality.Value,
-            10
+            0.5
         );
 
         MaxMana.Value = CalculateResource(
-            50,
+            2,
             Intelligence.Value,
-            5
+            0.5
         );
 
         MaxStamina.Value = CalculateResource(
-            100,
-            Vitality.Value,
-            5
+            3,
+            Dexterity.Value,
+            0.5
         );
 
         // Do not refill resources after
         // equipping or removing an item.
 
-        CurrentHealth.Value =
-            Mathf.Clamp(
-                CurrentHealth.Value,
-                0,
-                MaxHealth.Value
-            );
+        CurrentHealth.Value = Mathf.Clamp(
+            CurrentHealth.Value,
+            0,
+            MaxHealth.Value
+        );
 
-        CurrentMana.Value =
-            Mathf.Clamp(
-                CurrentMana.Value,
-                0,
-                MaxMana.Value
-            );
+        CurrentMana.Value = Mathf.Clamp(
+            CurrentMana.Value,
+            0,
+            MaxMana.Value
+        );
 
-        CurrentStamina.Value =
-            Mathf.Clamp(
-                CurrentStamina.Value,
-                0,
-                MaxStamina.Value
-            );
+        CurrentStamina.Value = Mathf.Clamp(
+            CurrentStamina.Value,
+            0,
+            MaxStamina.Value
+        );
 
         if (IsDowned || IsPermanentlyDead)
         {
@@ -432,8 +387,7 @@ public class PlayerStats : NetworkBehaviour
         int baseValue,
         int bonus)
     {
-        long result =
-            (long)baseValue + bonus;
+        long result = (long)baseValue + bonus;
 
         return (int)System.Math.Max(
             0L,
@@ -444,27 +398,25 @@ public class PlayerStats : NetworkBehaviour
         );
     }
 
-    private static int CalculateResource(
-        int baseValue,
-        int stat,
-        int multiplier)
-    {
-        long result =
-            (long)baseValue +
-            (long)stat * multiplier;
+   private static int CalculateResource(
+    int baseValue,
+    int stat,
+    double multiplier)
+{
+    double result = baseValue + stat * multiplier;
 
-        return (int)System.Math.Max(
-            1L,
-            System.Math.Min(
-                int.MaxValue,
-                result
-            )
-        );
-    }
+    result = System.Math.Round(
+        result,
+        System.MidpointRounding.AwayFromZero
+    );
 
-    // ==============================
+    return (int)System.Math.Max(
+        1d,
+        System.Math.Min(int.MaxValue, result)
+    );
+}
+
     // DAMAGE
-    // ==============================
 
     public void ApplyDamage(int amount)
     {
@@ -474,11 +426,10 @@ public class PlayerStats : NetworkBehaviour
             amount <= 0)
             return;
 
-        CurrentHealth.Value =
-            Mathf.Max(
-                0,
-                CurrentHealth.Value - amount
-            );
+        CurrentHealth.Value = Mathf.Max(
+            0,
+            CurrentHealth.Value - amount
+        );
 
         Debug.Log(
             $"[Damage] {gameObject.name} " +
@@ -493,9 +444,7 @@ public class PlayerStats : NetworkBehaviour
         }
     }
 
-    // ==============================
     // DOWNED STATE
-    // ==============================
 
     private void EnterDownedState()
     {
@@ -504,9 +453,7 @@ public class PlayerStats : NetworkBehaviour
 
         CurrentHealth.Value = 0;
 
-        LifeState.Value =
-            PlayerLifeState.Downed;
-
+        LifeState.Value = PlayerLifeState.Downed;
         IsDead.Value = true;
 
         Debug.Log(
@@ -514,9 +461,7 @@ public class PlayerStats : NetworkBehaviour
         );
     }
 
-    // ==============================
     // REVIVE
-    // ==============================
 
     public bool Revive(
         float healthPercentage = 0.25f)
@@ -533,19 +478,15 @@ public class PlayerStats : NetworkBehaviour
         healthPercentage =
             Mathf.Clamp01(healthPercentage);
 
-        CurrentHealth.Value =
-            Mathf.Clamp(
-                Mathf.CeilToInt(
-                    MaxHealth.Value *
-                    healthPercentage
-                ),
-                1,
-                MaxHealth.Value
-            );
+        CurrentHealth.Value = Mathf.Clamp(
+            Mathf.CeilToInt(
+                MaxHealth.Value * healthPercentage
+            ),
+            1,
+            MaxHealth.Value
+        );
 
-        LifeState.Value =
-            PlayerLifeState.Alive;
-
+        LifeState.Value = PlayerLifeState.Alive;
         IsDead.Value = false;
 
         lastStaminaUseTime = Time.time;
@@ -559,9 +500,7 @@ public class PlayerStats : NetworkBehaviour
         return true;
     }
 
-    // ==============================
     // PERMANENT DEATH
-    // ==============================
 
     public void PermanentDeath()
     {
@@ -572,9 +511,7 @@ public class PlayerStats : NetworkBehaviour
 
         CurrentHealth.Value = 0;
 
-        LifeState.Value =
-            PlayerLifeState.Dead;
-
+        LifeState.Value = PlayerLifeState.Dead;
         IsDead.Value = true;
 
         Debug.Log(
@@ -582,9 +519,7 @@ public class PlayerStats : NetworkBehaviour
         );
     }
 
-    // ==============================
     // HEALING
-    // ==============================
 
     public void Heal(int amount)
     {
@@ -594,17 +529,13 @@ public class PlayerStats : NetworkBehaviour
             amount <= 0)
             return;
 
-        CurrentHealth.Value +=
-            Mathf.Min(
-                amount,
-                MaxHealth.Value -
-                CurrentHealth.Value
-            );
+        CurrentHealth.Value += Mathf.Min(
+            amount,
+            MaxHealth.Value - CurrentHealth.Value
+        );
     }
 
-    // ==============================
     // MANA CONSUMPTION
-    // ==============================
 
     public bool UseMana(int amount)
     {
@@ -622,9 +553,7 @@ public class PlayerStats : NetworkBehaviour
         return true;
     }
 
-    // ==============================
     // MANA RESTORATION
-    // ==============================
 
     public void RestoreMana(int amount)
     {
@@ -634,17 +563,13 @@ public class PlayerStats : NetworkBehaviour
             amount <= 0)
             return;
 
-        CurrentMana.Value +=
-            Mathf.Min(
-                amount,
-                MaxMana.Value -
-                CurrentMana.Value
-            );
+        CurrentMana.Value += Mathf.Min(
+            amount,
+            MaxMana.Value - CurrentMana.Value
+        );
     }
 
-    // ==============================
     // STAMINA CONSUMPTION
-    // ==============================
 
     public bool UseStamina(int amount)
     {
@@ -665,9 +590,7 @@ public class PlayerStats : NetworkBehaviour
         return true;
     }
 
-    // ==============================
     // STAMINA RESTORATION
-    // ==============================
 
     public void RestoreStamina(int amount)
     {
@@ -677,17 +600,13 @@ public class PlayerStats : NetworkBehaviour
             amount <= 0)
             return;
 
-        CurrentStamina.Value +=
-            Mathf.Min(
-                amount,
-                MaxStamina.Value -
-                CurrentStamina.Value
-            );
+        CurrentStamina.Value += Mathf.Min(
+            amount,
+            MaxStamina.Value - CurrentStamina.Value
+        );
     }
 
-    // ==============================
     // PASSIVE REGENERATION
-    // ==============================
 
     private void Update()
     {
@@ -715,8 +634,9 @@ public class PlayerStats : NetworkBehaviour
         staminaRegenBuffer +=
             staminaRegenRate * Time.deltaTime;
 
-        int amount =
-            Mathf.FloorToInt(staminaRegenBuffer);
+        int amount = Mathf.FloorToInt(
+            staminaRegenBuffer
+        );
 
         if (amount > 0)
         {

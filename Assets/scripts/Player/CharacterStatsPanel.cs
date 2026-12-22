@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
@@ -19,25 +20,34 @@ public class CharacterStatsPanel : MonoBehaviour
     [SerializeField] private GameObject characterPanel;
     [SerializeField] private TMP_Text characterNameText, classText, levelText, availablePointsText;
     [Header("Stats")]
-    [SerializeField] private StatRow strength, dexterity, intelligence, vitality, luck;
+    [SerializeField] private StatRow strength, dexterity, intelligence, vitality;
+    [FormerlySerializedAs("luck")]
+    [SerializeField] private StatRow precision;
+    [SerializeField] private StatRow faith;
     [Header("Buttons")]
     [SerializeField] private Button applyButton, cancelButton, closeButton;
 
     private PlayerCharacter character;
     private PlayerStats stats;
     private StatRow[] rows;
-    private readonly int[] pending = new int[5];
+    private readonly int[] pending = new int[6];
     private bool waiting;
     private int submittedRevision;
     private bool accepted;
-    private int Total => pending[0]+pending[1]+pending[2]+pending[3]+pending[4];
+    private int Total => pending[0]+pending[1]+pending[2]+pending[3]+pending[4]+pending[5];
     public bool IsOpen => characterPanel != null && characterPanel.activeSelf;
 
     private void Start()
     {
-        rows = new[] { strength, dexterity, intelligence, vitality, luck };
+        rows = new[] { strength, dexterity, intelligence, vitality, precision, faith };
         for (int i = 0; i < rows.Length; i++)
         {
+            if (!HasRow(rows[i]))
+            {
+                Debug.LogWarning("[CharacterStatsPanel] Missing stat row at index " + i, this);
+                continue;
+            }
+
             int index = i;
             rows[i].plusButton.onClick.AddListener(() => Change(index, 1));
             rows[i].minusButton.onClick.AddListener(() => Change(index, -1));
@@ -46,6 +56,13 @@ public class CharacterStatsPanel : MonoBehaviour
         cancelButton.onClick.AddListener(Cancel);
         closeButton.onClick.AddListener(Close);
         characterPanel.SetActive(false);
+    }
+
+    private static bool HasRow(StatRow row)
+    {
+        return row != null && row.statValue != null &&
+            row.pendingValue != null && row.minusButton != null &&
+            row.plusButton != null;
     }
 
     private void Update()
@@ -96,9 +113,10 @@ public class CharacterStatsPanel : MonoBehaviour
         levelText.text = "Level " + character.Level.Value;
         int remaining = Mathf.Max(0, character.AvailableStatPoints.Value - Total);
         availablePointsText.text = "Available points: " + remaining;
-        int[] values = { stats.Strength.Value, stats.Dexterity.Value, stats.Intelligence.Value, stats.Vitality.Value, stats.Luck.Value };
+        int[] values = { stats.Strength.Value, stats.Dexterity.Value, stats.Intelligence.Value, stats.Vitality.Value, stats.Precision.Value, stats.Faith.Value };
         for (int i = 0; i < rows.Length; i++)
         {
+            if (!HasRow(rows[i])) continue;
             rows[i].statValue.text = values[i].ToString();
             rows[i].pendingValue.text = pending[i] > 0 ? "+" + pending[i] : "";
             rows[i].plusButton.interactable = !waiting && remaining > 0;
@@ -114,7 +132,7 @@ public class CharacterStatsPanel : MonoBehaviour
         waiting = true;
         accepted = false;
         submittedRevision = character.AllocationRevision.Value;
-        character.AllocateStatsRpc(pending[0], pending[1], pending[2], pending[3], pending[4], submittedRevision);
+        character.AllocateStatsRpc(pending[0], pending[1], pending[2], pending[3], pending[4], pending[5], submittedRevision);
         Refresh();
     }
 

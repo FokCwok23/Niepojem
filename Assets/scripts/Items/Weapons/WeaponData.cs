@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [CreateAssetMenu(
     fileName = "NewWeapon",
@@ -21,7 +22,9 @@ public class WeaponData : EquipmentData
     [Min(0f)] public float dexterityScaling;
     [Min(0f)] public float intelligenceScaling;
     [Min(0f)] public float vitalityScaling;
-    [Min(0f)] public float luckScaling;
+    [FormerlySerializedAs("luckScaling")]
+    [Min(0f)] public float precisionScaling;
+    [Min(0f)] public float faithScaling;
 
     [Header("Critical Hit")]
     [Range(0f, 100f)]
@@ -57,7 +60,8 @@ public class WeaponData : EquipmentData
             stats.dexterity * dexterityScaling +
             stats.intelligence * intelligenceScaling +
             stats.vitality * vitalityScaling +
-            stats.luck * luckScaling;
+            stats.precision * precisionScaling +
+            stats.faith * faithScaling;
 
         return Mathf.Max(0f, damage);
     }

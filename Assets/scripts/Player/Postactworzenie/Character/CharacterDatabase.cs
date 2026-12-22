@@ -17,7 +17,7 @@ public class CharacterDatabase : ScriptableObject
 
     [Header("Base Stats")]
     public CharacterStats baseStats =
-        new CharacterStats(5, 5, 5, 5, 5);
+        new CharacterStats(5, 5, 5, 5, 5, 5);
 
     [Header("Progression")]
     [Min(1)]
@@ -164,7 +164,8 @@ public class CharacterDatabase : ScriptableObject
             stats.dexterity < 0 ||
             stats.intelligence < 0 ||
             stats.vitality < 0 ||
-            stats.luck < 0)
+            stats.precision < 0 ||
+            stats.faith < 0)
             return false;
 
         long usedPoints =
@@ -172,7 +173,8 @@ public class CharacterDatabase : ScriptableObject
             stats.dexterity +
             stats.intelligence +
             stats.vitality +
-            stats.luck;
+            stats.precision +
+            stats.faith;
 
         long allowedPoints =
             (long)(character.level - 1) *

@@ -10,12 +10,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5677408c5ffd19a4b8364e0a483ef601, type: 3}
-  m_Name: Fortune
+  m_Name: Dexterity
   m_EditorClassIdentifier: 
-  runeId: fortune
-  runeName: fortune
-  description: 
-  icon: {fileID: 0}
+  runeId: dexterity
+  runeName: Dexterity
+  description: The agility, swiftness and coordination of the body.
+  icon: {fileID: -7482715403995484727, guid: 5a14ac7acc7a5d440bb9edcc6d068abd, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0
@@ -26,7 +26,7 @@ MonoBehaviour:
   levelInterval: 5
   statGrowthPerLevel:
     strength: 0
-    dexterity: 0
+    dexterity: 1
     intelligence: 0
     vitality: 0
-    luck: 1
+    luck: 0

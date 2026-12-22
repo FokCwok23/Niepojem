@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Strength
   m_EditorClassIdentifier: 
   runeId: strength
-  runeName: strength
-  description: 
-  icon: {fileID: 0}
+  runeName: Strength
+  description: The raw physical power and might of a character.
+  icon: {fileID: -8678736773102295946, guid: 467f528cba6e79b4696271769c053549, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0

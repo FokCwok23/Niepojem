@@ -21,7 +21,8 @@ public abstract class EquipmentData : ItemData
             Mathf.RoundToInt(statBonuses.dexterity * multiplier),
             Mathf.RoundToInt(statBonuses.intelligence * multiplier),
             Mathf.RoundToInt(statBonuses.vitality * multiplier),
-            Mathf.RoundToInt(statBonuses.luck * multiplier)
+            Mathf.RoundToInt(statBonuses.precision * multiplier),
+            Mathf.RoundToInt(statBonuses.faith * multiplier)
         );
     }
 

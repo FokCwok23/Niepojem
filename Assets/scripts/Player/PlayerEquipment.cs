@@ -988,13 +988,7 @@ private static readonly EquipmentSlot[] slotOrder =
         if (weapon == null)
             return 0f;
 
-        CharacterStats totalStats = new CharacterStats(
-            stats.Strength.Value,
-            stats.Dexterity.Value,
-            stats.Intelligence.Value,
-            stats.Vitality.Value,
-            stats.Luck.Value
-        );
+        CharacterStats totalStats = stats.GetTotalStats();
 
         return weapon.CalculateDamage(totalStats);
     }

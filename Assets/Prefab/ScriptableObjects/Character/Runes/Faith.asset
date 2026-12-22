@@ -14,19 +14,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   runeId: faith
   runeName: Faith
-  description: 
-  icon: {fileID: 0}
+  description: The strength of conviction and connection to divine forces.
+  icon: {fileID: -4663610753896102175, guid: fba4a7c0627cb3642879ee50ab9812e1, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0
     dexterity: 0
     intelligence: 0
     vitality: 0
-    luck: 0
+    precision: 0
+    faith: 0
   levelInterval: 5
   statGrowthPerLevel:
     strength: 0
     dexterity: 0
-    intelligence: 1
+    intelligence: 0
     vitality: 0
-    luck: 0
+    precision: 0
+    faith: 1

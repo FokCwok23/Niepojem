@@ -50,7 +50,8 @@ public class PlayerCharacter : NetworkBehaviour
     public NetworkVariable<int> AllocatedDexterity = new(0);
     public NetworkVariable<int> AllocatedIntelligence = new(0);
     public NetworkVariable<int> AllocatedVitality = new(0);
-    public NetworkVariable<int> AllocatedLuck = new(0);
+    public NetworkVariable<int> AllocatedPrecision = new(0);
+    public NetworkVariable<int> AllocatedFaith = new(0);
 
     public NetworkVariable<int> AllocationRevision = new(0);
 
@@ -118,7 +119,8 @@ public class PlayerCharacter : NetworkBehaviour
     private int returnDexterity;
     private int returnIntelligence;
     private int returnVitality;
-    private int returnLuck;
+    private int returnPrecision;
+    private int returnFaith;
 
     // ==============================
     // UNITY LIFECYCLE
@@ -351,8 +353,11 @@ bool inventoryChanged =
             character.allocatedStats.vitality !=
                 AllocatedVitality.Value ||
 
-            character.allocatedStats.luck !=
-                AllocatedLuck.Value;
+            character.allocatedStats.precision !=
+                AllocatedPrecision.Value ||
+
+            character.allocatedStats.faith !=
+                AllocatedFaith.Value;
 
         if (!changed &&
             Time.unscaledTime < nextResourceSave)
@@ -1019,8 +1024,11 @@ if (!equipment.LoadServerEquipment(
         AllocatedVitality.Value =
             serverCharacter.allocatedStats.vitality;
 
-        AllocatedLuck.Value =
-            serverCharacter.allocatedStats.luck;
+        AllocatedPrecision.Value =
+            serverCharacter.allocatedStats.precision;
+
+        AllocatedFaith.Value =
+            serverCharacter.allocatedStats.faith;
     }
 
     [Rpc(SendTo.Server)]
@@ -1029,7 +1037,8 @@ if (!equipment.LoadServerEquipment(
         int dexterity,
         int intelligence,
         int vitality,
-        int luck,
+        int precision,
+        int faith,
         int revision,
         RpcParams rpcParams = default)
     {
@@ -1043,7 +1052,8 @@ if (!equipment.LoadServerEquipment(
             dexterity +
             intelligence +
             vitality +
-            luck;
+            precision +
+            faith;
 
         string scene =
             SceneManager.GetActiveScene().name;
@@ -1061,7 +1071,8 @@ if (!equipment.LoadServerEquipment(
             dexterity < 0 ||
             intelligence < 0 ||
             vitality < 0 ||
-            luck < 0 ||
+            precision < 0 ||
+            faith < 0 ||
             total <= 0 ||
             total > serverCharacter.availableStatPoints)
         {
@@ -1078,7 +1089,8 @@ if (!equipment.LoadServerEquipment(
                 dexterity,
                 intelligence,
                 vitality,
-                luck
+                precision,
+                faith
             );
 
         serverCharacter.allocatedStats = next;
@@ -1224,7 +1236,8 @@ if (!equipment.LoadServerEquipment(
         int dexterity,
         int intelligence,
         int vitality,
-        int luck)
+        int precision,
+        int faith)
     {
         character.allocatedStats =
             new CharacterStats(
@@ -1232,7 +1245,8 @@ if (!equipment.LoadServerEquipment(
                 dexterity,
                 intelligence,
                 vitality,
-                luck
+                precision,
+                faith
             );
 
         character.level = level;
@@ -1272,7 +1286,8 @@ if (!equipment.LoadServerEquipment(
             AllocatedDexterity.Value,
             AllocatedIntelligence.Value,
             AllocatedVitality.Value,
-            AllocatedLuck.Value
+            AllocatedPrecision.Value,
+            AllocatedFaith.Value
         );
 
         CaptureResources(
@@ -1753,7 +1768,8 @@ character.equipmentSave =
             AllocatedDexterity.Value,
             AllocatedIntelligence.Value,
             AllocatedVitality.Value,
-            AllocatedLuck.Value
+            AllocatedPrecision.Value,
+            AllocatedFaith.Value
         );
     }
 
@@ -1779,7 +1795,8 @@ character.equipmentSave =
         int dexterity,
         int intelligence,
         int vitality,
-        int luck)
+        int precision,
+        int faith)
     {
         if (!IsSpawned ||
             !IsOwner ||
@@ -1808,7 +1825,8 @@ character.equipmentSave =
         returnDexterity = dexterity;
         returnIntelligence = intelligence;
         returnVitality = vitality;
-        returnLuck = luck;
+        returnPrecision = precision;
+        returnFaith = faith;
 
         localReturnSavePending = true;
 
@@ -1900,7 +1918,8 @@ character.equipmentSave =
             returnDexterity,
             returnIntelligence,
             returnVitality,
-            returnLuck
+            returnPrecision,
+            returnFaith
         );
 
         CaptureResources(

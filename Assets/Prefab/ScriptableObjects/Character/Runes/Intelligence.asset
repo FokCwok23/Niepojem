@@ -10,12 +10,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5677408c5ffd19a4b8364e0a483ef601, type: 3}
-  m_Name: Wisdom
+  m_Name: Intelligence
   m_EditorClassIdentifier: 
-  runeId: wisdom
-  runeName: wisdom
-  description: 
-  icon: {fileID: 0}
+  runeId: intelligence
+  runeName: Intelligence
+  description: The knowledge and understanding of arcane forces.
+  icon: {fileID: 3784769667370369506, guid: 699d9da44b97ebb4198804d69e5475d0, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 using TMPro;
 
@@ -32,7 +33,9 @@ public class CharacterSelection : MonoBehaviour
     [SerializeField] private TMP_Text dexterityText;
     [SerializeField] private TMP_Text intelligenceText;
     [SerializeField] private TMP_Text vitalityText;
-    [SerializeField] private TMP_Text luckText;
+    [FormerlySerializedAs("luckText")]
+    [SerializeField] private TMP_Text precisionText;
+    [SerializeField] private TMP_Text faithText;
 
     [Header("Buttons")]
     [SerializeField] private Button playCharacterButton;
@@ -95,8 +98,11 @@ public class CharacterSelection : MonoBehaviour
         vitalityText = FindText(
             vitalityText, "VitalityText");
 
-        luckText = FindText(
-            luckText, "LuckText");
+        precisionText = FindText(
+            precisionText, "PrecisionText");
+
+        faithText = FindText(
+            faithText, "FaithText");
     }
 
     private TMP_Text FindText(
@@ -384,9 +390,15 @@ public class CharacterSelection : MonoBehaviour
         );
 
         SetText(
-            luckText,
-            "Luck: " + stats.luck,
-            "LuckText"
+            precisionText,
+            "Precision: " + stats.precision,
+            "PrecisionText"
+        );
+
+        SetText(
+            faithText,
+            "Faith: " + stats.faith,
+            "FaithText"
         );
 
         Debug.Log(
@@ -396,7 +408,8 @@ public class CharacterSelection : MonoBehaviour
             " | DEX: " + stats.dexterity +
             " | INT: " + stats.intelligence +
             " | VIT: " + stats.vitality +
-            " | LCK: " + stats.luck
+            " | PRC: " + stats.precision +
+            " | FTH: " + stats.faith
         );
 
         Canvas.ForceUpdateCanvases();

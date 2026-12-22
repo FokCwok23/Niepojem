@@ -210,6 +210,7 @@ MonoBehaviour:
   magnetSpeed: 3
   stopDistance: 0
   playerTag: Player
+  debugMagnet: 1
   ItemId:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
@@ -365,6 +366,11 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
+  Quality:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
 --- !u!114 &-3570720154894740198
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -377,6 +383,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a369a28b7827351428d5535faf052e66, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  visualTarget: {fileID: 7757216742511082993}
   floatHeight: 0.15
   floatSpeed: 2
   returnSpeed: 10

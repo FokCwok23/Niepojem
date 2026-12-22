@@ -6,7 +6,7 @@ public class WeaponDataTester : MonoBehaviour
 
     [Header("Test Character Stats")]
     [SerializeField] private CharacterStats characterStats =
-        new CharacterStats(20, 10, 10, 10, 10);
+        new CharacterStats(20, 10, 10, 10, 10, 10);
 
     [ContextMenu("Test Weapon")]
     public void TestWeapon()
@@ -42,7 +42,8 @@ public class WeaponDataTester : MonoBehaviour
                     $"Bonus DEX: {bonuses.dexterity} | " +
                     $"Bonus INT: {bonuses.intelligence} | " +
                     $"Bonus VIT: {bonuses.vitality} | " +
-                    $"Bonus LCK: {bonuses.luck} | " +
+                    $"Bonus PRC: {bonuses.precision} | " +
+                    $"Bonus FTH: {bonuses.faith} | " +
                     $"Total STR: {finalStats.strength} | " +
                     $"DMG: {damage:F1}"
                 );

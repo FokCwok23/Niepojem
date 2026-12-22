@@ -16,6 +16,42 @@ public static class CharacterSaveSystem
 
     private static readonly object SaveLock = new();
 
+    // Old v1 character saves used Luck as the fifth stat.
+    // Preserve spent points by migrating them into Precision.
+    // This DTO is only used to read old saves and is never written.
+    [Serializable]
+    private sealed class LegacyAllocation
+    {
+        public int luck;
+    }
+
+    [Serializable]
+    private sealed class LegacyCharacter
+    {
+        public LegacyAllocation allocatedStats;
+    }
+
+    private static void MigrateLegacyStats(
+        CharacterData character,
+        string json)
+    {
+        if (character == null ||
+            character.allocatedStats == null ||
+            character.allocatedStats.precision != 0 ||
+            json.IndexOf("\"luck\"", StringComparison.Ordinal) < 0)
+            return;
+
+        LegacyCharacter legacy =
+            JsonUtility.FromJson<LegacyCharacter>(json);
+
+        if (legacy?.allocatedStats != null)
+        {
+            character.allocatedStats.precision =
+                legacy.allocatedStats.luck;
+        }
+    }
+
+
     public static string SaveDirectory =>
         Path.Combine(
             Application.persistentDataPath,
@@ -1229,6 +1265,8 @@ private static bool ValidateInventory(
                     "Unsupported save version."
                 );
             }
+
+            MigrateLegacyStats(character, json);
 
             if (!database.ValidateCharacter(character))
             {

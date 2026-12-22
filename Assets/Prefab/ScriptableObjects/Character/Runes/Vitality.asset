@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Vitality
   m_EditorClassIdentifier: 
   runeId: vitality
-  runeName: vitality
-  description: 
-  icon: {fileID: 0}
+  runeName: Vitality
+  description: The fortitude and resilience to endure hardship.
+  icon: {fileID: -7533792264157590578, guid: ea5fda57135f4d04dbcff4ecdbff518b, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0

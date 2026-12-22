@@ -674,9 +674,17 @@ public class ItemTooltipUI : MonoBehaviour
 
         AppendStat(
             builder,
-            "Luck",
-            stats.luck,
-            oldStats.luck,
+            "Precision",
+            stats.precision,
+            oldStats.precision,
+            comparison.available
+        );
+
+        AppendStat(
+            builder,
+            "Faith",
+            stats.faith,
+            oldStats.faith,
             comparison.available
         );
 
@@ -870,9 +878,17 @@ public class ItemTooltipUI : MonoBehaviour
 
         AppendScaling(
             builder,
-            "LUCK",
-            weapon.luckScaling,
-            compare ? oldWeapon.luckScaling : 0f,
+            "PRC",
+            weapon.precisionScaling,
+            compare ? oldWeapon.precisionScaling : 0f,
+            compare
+        );
+
+        AppendScaling(
+            builder,
+            "FTH",
+            weapon.faithScaling,
+            compare ? oldWeapon.faithScaling : 0f,
             compare
         );
     }
@@ -1185,8 +1201,11 @@ public class ItemTooltipUI : MonoBehaviour
             case "VitalityBuff":
                 return $"+{effect.amount} Vitality ({effect.duration}s)";
 
-            case "LuckBuff":
-                return $"+{effect.amount} Luck ({effect.duration}s)";
+            case "PrecisionBuff":
+                return $"+{effect.amount} Precision ({effect.duration}s)";
+
+            case "FaithBuff":
+                return $"+{effect.amount} Faith ({effect.duration}s)";
 
             case "ArmorBuff":
                 return $"+{effect.amount} Armor ({effect.duration}s)";

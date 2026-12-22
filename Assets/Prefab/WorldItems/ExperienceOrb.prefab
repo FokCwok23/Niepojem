@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 384099057603567678}
   - component: {fileID: 6000663999336116852}
   - component: {fileID: -4077161637133170678}
+  - component: {fileID: 481862422120860923}
   m_Layer: 0
   m_Name: ExperienceOrb
   m_TagString: Untagged
@@ -135,6 +136,22 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 18446744073709551615
+--- !u!114 &481862422120860923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5272722252234763129}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a369a28b7827351428d5535faf052e66, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  visualTarget: {fileID: 8626124938252230333}
+  floatHeight: 0.15
+  floatSpeed: 2
+  returnSpeed: 10
 --- !u!1 &8201622879615717018
 GameObject:
   m_ObjectHideFlags: 0
@@ -145,7 +162,6 @@ GameObject:
   m_Component:
   - component: {fileID: 8626124938252230333}
   - component: {fileID: 9024668099472624689}
-  - component: {fileID: 1880895001271361921}
   m_Layer: 0
   m_Name: Visual
   m_TagString: Untagged
@@ -223,17 +239,3 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_MaskInteraction: 0
   m_SpriteSortPoint: 0
---- !u!114 &1880895001271361921
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8201622879615717018}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a369a28b7827351428d5535faf052e66, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  floatHeight: 0.15
-  floatSpeed: 2

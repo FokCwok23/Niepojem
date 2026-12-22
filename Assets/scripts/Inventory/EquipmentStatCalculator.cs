@@ -143,7 +143,8 @@ public static class EquipmentStatCalculator
             Mathf.Max(0, total.dexterity),
             Mathf.Max(0, total.intelligence),
             Mathf.Max(0, total.vitality),
-            Mathf.Max(0, total.luck)
+            Mathf.Max(0, total.precision),
+            Mathf.Max(0, total.faith)
         );
     }
 

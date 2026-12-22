@@ -83,7 +83,8 @@ public class CharacterSaveTester : MonoBehaviour
                 "\nDEX: " + stats.dexterity +
                 "\nINT: " + stats.intelligence +
                 "\nVIT: " + stats.vitality +
-                "\nLCK: " + stats.luck);
+                "\nPRC: " + stats.precision +
+                "\nFTH: " + stats.faith);
         }
     }
 

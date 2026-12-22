@@ -45,7 +45,8 @@ public class EquipmentDataTester : MonoBehaviour
                     $"DEX: {stats.dexterity} | " +
                     $"INT: {stats.intelligence} | " +
                     $"VIT: {stats.vitality} | " +
-                    $"LCK: {stats.luck} | " +
+                    $"PRC: {stats.precision} | " +
+                    $"FTH: {stats.faith} | " +
                     $"ARM: {data.GetArmor(item)} | " +
                     $"MR: {data.GetMagicResistance(item)}"
                 );

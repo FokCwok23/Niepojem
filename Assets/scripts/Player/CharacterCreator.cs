@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Serialization;
 using TMPro;
 
 public class CharacterCreator : MonoBehaviour
@@ -10,7 +11,7 @@ public class CharacterCreator : MonoBehaviour
     [SerializeField] private CharacterDatabase database;
 
     [Header("Menu")]
-[SerializeField] private MainMenuController menuController;
+    [SerializeField] private MainMenuController menuController;
 
     [Header("Character Settings")]
     [SerializeField] private TMP_InputField nameInput;
@@ -28,10 +29,14 @@ public class CharacterCreator : MonoBehaviour
 
     [Header("Statistics")]
     [SerializeField] private TMP_Text strengthText;
-    [SerializeField] private TMP_Text dexterityText;
-    [SerializeField] private TMP_Text intelligenceText;
     [SerializeField] private TMP_Text vitalityText;
-    [SerializeField] private TMP_Text luckText;
+    [SerializeField] private TMP_Text dexterityText;
+
+    [FormerlySerializedAs("luckText")]
+    [SerializeField] private TMP_Text precisionText;
+
+    [SerializeField] private TMP_Text intelligenceText;
+    [SerializeField] private TMP_Text faithText;
 
     [Header("Other UI")]
     [SerializeField] private TMP_Text errorText;
@@ -58,7 +63,10 @@ public class CharacterCreator : MonoBehaviour
 
         if (database == null)
         {
-            Debug.LogError("Missing CharacterDatabase!");
+            Debug.LogError(
+                "Missing CharacterDatabase!"
+            );
+
             return;
         }
 
@@ -83,41 +91,56 @@ public class CharacterCreator : MonoBehaviour
             runes.Count < 2)
         {
             Debug.LogError(
-                "Not enough character options in database!");
+                "Not enough character options in database!"
+            );
 
             return;
         }
 
         raceDropdown.ClearOptions();
+
         raceDropdown.AddOptions(
-            races.Select(x => x.raceName).ToList());
+            races.Select(x => x.raceName).ToList()
+        );
 
         originDropdown.ClearOptions();
-        originDropdown.AddOptions(
-            origins.Select(x => x.originName).ToList());
 
-        firstRuneDropdown.ClearOptions();
-        firstRuneDropdown.AddOptions(
-            runes.Select(x => x.runeName).ToList());
+        originDropdown.AddOptions(
+            origins.Select(x => x.originName).ToList()
+        );
+
+        // FIRST RUNE - NAME AND ICON
+
+        PopulateRuneDropdown(
+            firstRuneDropdown,
+            runes
+        );
 
         raceDropdown.SetValueWithoutNotify(0);
         originDropdown.SetValueWithoutNotify(0);
         firstRuneDropdown.SetValueWithoutNotify(0);
 
+        firstRuneDropdown.RefreshShownValue();
+
         raceDropdown.onValueChanged.AddListener(
-            _ => RefreshPreview());
+            _ => RefreshPreview()
+        );
 
         originDropdown.onValueChanged.AddListener(
-            _ => RefreshPreview());
+            _ => RefreshPreview()
+        );
 
         firstRuneDropdown.onValueChanged.AddListener(
-            _ => OnFirstRuneChanged());
+            _ => OnFirstRuneChanged()
+        );
 
         secondRuneDropdown.onValueChanged.AddListener(
-            _ => RefreshPreview());
+            _ => RefreshPreview()
+        );
 
         nameInput.onValueChanged.AddListener(
-            _ => RefreshPreview());
+            _ => RefreshPreview()
+        );
 
         nameInput.characterLimit = 20;
 
@@ -125,6 +148,32 @@ public class CharacterCreator : MonoBehaviour
 
         UpdateSecondRuneDropdown();
         RefreshPreview();
+    }
+
+    // RUNE DROPDOWN ICONS
+
+    private void PopulateRuneDropdown(
+        TMP_Dropdown dropdown,
+        List<RuneData> availableRunes)
+    {
+        dropdown.ClearOptions();
+
+        List<TMP_Dropdown.OptionData> options =
+            new List<TMP_Dropdown.OptionData>();
+
+        foreach (RuneData rune in availableRunes)
+        {
+            options.Add(
+                new TMP_Dropdown.OptionData(
+    rune.runeName,
+    rune.icon,
+    Color.white
+)
+            );
+        }
+
+        dropdown.AddOptions(options);
+        dropdown.RefreshShownValue();
     }
 
     private void OnFirstRuneChanged()
@@ -142,7 +191,8 @@ public class CharacterCreator : MonoBehaviour
             availableSecondRunes.Count)
         {
             previousRuneId = availableSecondRunes[
-                secondRuneDropdown.value].runeId;
+                secondRuneDropdown.value
+            ].runeId;
         }
 
         RuneData selectedFirstRune =
@@ -153,22 +203,26 @@ public class CharacterCreator : MonoBehaviour
                 rune.runeId != selectedFirstRune.runeId)
             .ToList();
 
-        secondRuneDropdown.ClearOptions();
+        // SECOND RUNE - NAME AND ICON
 
-        secondRuneDropdown.AddOptions(
+        PopulateRuneDropdown(
+            secondRuneDropdown,
             availableSecondRunes
-                .Select(x => x.runeName)
-                .ToList());
+        );
 
         int previousIndex =
             availableSecondRunes.FindIndex(
-                x => x.runeId == previousRuneId);
+                x => x.runeId == previousRuneId
+            );
 
         secondRuneDropdown.SetValueWithoutNotify(
-            Mathf.Max(0, previousIndex));
+            Mathf.Max(0, previousIndex)
+        );
 
         secondRuneDropdown.RefreshShownValue();
     }
+
+    // CHARACTER DATA
 
     private CharacterData BuildCharacterData()
     {
@@ -187,10 +241,13 @@ public class CharacterCreator : MonoBehaviour
 
         character.secondRuneId =
             availableSecondRunes[
-                secondRuneDropdown.value].runeId;
+                secondRuneDropdown.value
+            ].runeId;
 
         return character;
     }
+
+    // CHARACTER PREVIEW
 
     public void RefreshPreview()
     {
@@ -223,7 +280,9 @@ public class CharacterCreator : MonoBehaviour
         secondRuneDescription.text =
             secondRune.description;
 
-        // Preview of starting statistics
+        firstRuneDropdown.RefreshShownValue();
+        secondRuneDropdown.RefreshShownValue();
+
         CharacterStats stats =
             database.baseStats +
             race.statBonuses +
@@ -231,26 +290,77 @@ public class CharacterCreator : MonoBehaviour
             firstRune.GetStatsForLevel(1) +
             secondRune.GetStatsForLevel(1);
 
-        // Automatic stat growth per level
-        CharacterStats growth =
-            firstRune.statGrowthPerLevel +
+        CharacterStats growthA =
+            firstRune.statGrowthPerLevel;
+
+        CharacterStats growthB =
             secondRune.statGrowthPerLevel;
 
-        strengthText.text = FormatStat(
-            "Strength", stats.strength, growth.strength);
+        int intervalA =
+            Mathf.Max(1, firstRune.levelInterval);
 
-        dexterityText.text = FormatStat(
-            "Dexterity", stats.dexterity, growth.dexterity);
+        int intervalB =
+            Mathf.Max(1, secondRune.levelInterval);
 
-        intelligenceText.text = FormatStat(
-            "Intelligence", stats.intelligence,
-            growth.intelligence);
+        SetStatText(
+            strengthText,
+            "Strength",
+            stats.strength,
+            growthA.strength,
+            growthB.strength,
+            intervalA,
+            intervalB
+        );
 
-        vitalityText.text = FormatStat(
-            "Vitality", stats.vitality, growth.vitality);
+        SetStatText(
+            vitalityText,
+            "Vitality",
+            stats.vitality,
+            growthA.vitality,
+            growthB.vitality,
+            intervalA,
+            intervalB
+        );
 
-        luckText.text = FormatStat(
-            "Luck", stats.luck, growth.luck);
+        SetStatText(
+            dexterityText,
+            "Dexterity",
+            stats.dexterity,
+            growthA.dexterity,
+            growthB.dexterity,
+            intervalA,
+            intervalB
+        );
+
+        SetStatText(
+            precisionText,
+            "Precision",
+            stats.precision,
+            growthA.precision,
+            growthB.precision,
+            intervalA,
+            intervalB
+        );
+
+        SetStatText(
+            intelligenceText,
+            "Intelligence",
+            stats.intelligence,
+            growthA.intelligence,
+            growthB.intelligence,
+            intervalA,
+            intervalB
+        );
+
+        SetStatText(
+            faithText,
+            "Faith",
+            stats.faith,
+            growthA.faith,
+            growthB.faith,
+            intervalA,
+            intervalB
+        );
 
         bool validName =
             character.characterName.Length >= 3 &&
@@ -263,24 +373,74 @@ public class CharacterCreator : MonoBehaviour
         errorText.text = "";
     }
 
-    private string FormatStat(
-        string statName, int value, int growth)
+    // STAT FORMATTING
+
+    private void SetStatText(
+        TMP_Text target,
+        string statName,
+        int value,
+        int growthA,
+        int growthB,
+        int intervalA,
+        int intervalB)
     {
+        if (target == null)
+            return;
+
         string result = statName + ": " + value;
 
-        if (growth > 0)
+        if (intervalA == intervalB)
         {
-            result += " <color=#66CC88>(+" +
-                growth + " per 5 level)</color>";
+            result += FormatGrowth(
+                growthA + growthB,
+                intervalA
+            );
         }
-        else if (growth < 0)
+        else
         {
-            result += " <color=#DD6666>(" +
-                growth + " per 5 level)</color>";
+            result += FormatGrowth(
+                growthA,
+                intervalA
+            );
+
+            result += FormatGrowth(
+                growthB,
+                intervalB
+            );
         }
 
-        return result;
+        target.text = result;
     }
+
+    private string FormatGrowth(
+        int growth,
+        int interval)
+    {
+        if (growth == 0)
+            return "";
+
+        string color =
+            growth > 0
+            ? "#66CC88"
+            : "#DD6666";
+
+        string sign =
+            growth > 0
+            ? "+"
+            : "";
+
+        string intervalText =
+            interval == 1
+            ? "per level"
+            : $"every {interval} levels";
+
+        return
+            $" <color={color}>" +
+            $"({sign}{growth} {intervalText})" +
+            "</color>";
+    }
+
+    // CREATE CHARACTER
 
     public void CreateCharacter()
     {
@@ -308,49 +468,58 @@ public class CharacterCreator : MonoBehaviour
 
         if (!database.ValidateCharacter(character))
         {
-            errorText.text = "Invalid character data!";
+            errorText.text =
+                "Invalid character data!";
+
             return;
         }
 
         bool saved = CharacterSaveSystem.SaveCharacter(
-            character, database);
+            character,
+            database
+        );
 
         if (!saved)
         {
-            errorText.text = "Failed to save character!";
+            errorText.text =
+                "Failed to save character!";
+
             return;
         }
 
         Debug.Log(
             "Character created: " +
-            character.characterName);
+            character.characterName
+        );
 
         BackToMenu();
     }
 
-public void OpenCreator()
-{
-    Initialize();
+    // MENU
 
-    if (!initialized)
-        return;
+    public void OpenCreator()
+    {
+        Initialize();
 
-    menuController.OpenCharacterCreation();
+        if (!initialized)
+            return;
 
-    nameInput.SetTextWithoutNotify("");
+        menuController.OpenCharacterCreation();
 
-    raceDropdown.SetValueWithoutNotify(0);
-    originDropdown.SetValueWithoutNotify(0);
-    firstRuneDropdown.SetValueWithoutNotify(0);
+        nameInput.SetTextWithoutNotify("");
 
-    availableSecondRunes.Clear();
+        raceDropdown.SetValueWithoutNotify(0);
+        originDropdown.SetValueWithoutNotify(0);
+        firstRuneDropdown.SetValueWithoutNotify(0);
 
-    UpdateSecondRuneDropdown();
-    RefreshPreview();
-}
+        availableSecondRunes.Clear();
 
-public void BackToMenu()
-{
-    menuController.OpenCharacterSelection();
-}
+        UpdateSecondRuneDropdown();
+        RefreshPreview();
+    }
+
+    public void BackToMenu()
+    {
+        menuController.OpenCharacterSelection();
+    }
 }

@@ -10,12 +10,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5677408c5ffd19a4b8364e0a483ef601, type: 3}
-  m_Name: Agility
+  m_Name: Precision
   m_EditorClassIdentifier: 
-  runeId: agility
-  runeName: agility
-  description: 
-  icon: {fileID: 0}
+  runeId: precision
+  runeName: Precision
+  description: The discipline, focus and accuracy behind every action.
+  icon: {fileID: -6599167805022379482, guid: 920664982fc0a89459d6e540263e0f9c, type: 3}
   runeColor: {r: 1, g: 1, b: 1, a: 1}
   statBonuses:
     strength: 0
@@ -26,7 +26,7 @@ MonoBehaviour:
   levelInterval: 5
   statGrowthPerLevel:
     strength: 0
-    dexterity: 1
+    dexterity: 0
     intelligence: 0
     vitality: 0
-    luck: 0
+    luck: 1
