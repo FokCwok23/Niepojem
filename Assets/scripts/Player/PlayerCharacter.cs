@@ -270,7 +270,7 @@ public partial class PlayerCharacter : NetworkBehaviour
             else if (playerStats.IsAlive && CharacterSaveSystem.IsDownedLocked(localCharacterId))
                 CharacterSaveSystem.ClearDowned(localCharacterId);
         }
-        if (SceneManager.GetActiveScene().name == "MapaTEST")
+        if (SceneManager.GetActiveScene().name == "DungeonMap")
         {
             if (Time.unscaledTime >= nextDungeonSave)
             {
@@ -841,7 +841,7 @@ bool inventoryChanged =
             DungeonPortal.EntryInProgress ||
             HubReturnPortal.ReturnInProgress ||
             SceneManager.GetActiveScene().name ==
-                "MapaTEST")
+                "DungeonMap")
             return false;
 
         if (!database.ValidateCharacter(character))
@@ -1090,7 +1090,7 @@ if (!equipment.LoadServerEquipment(
             database == null ||
             IsTransitionLocked() ||
             (scene != "MapaHUB" &&
-             scene != "MapaTEST") ||
+             scene != "DungeonMap") ||
             revision != AllocationRevision.Value ||
             strength < 0 ||
             dexterity < 0 ||
@@ -2205,7 +2205,7 @@ if (serverCharacter != null)
     {
         var character = GetLocalLivingCharacter();
         if (character == null || !character.isInDungeon || IsTransitionLocked() ||
-            SceneManager.GetActiveScene().name != "MapaTEST") return false;
+            SceneManager.GetActiveScene().name != "DungeonMap") return false;
         var pending = CloneCharacter(character);
         if (!CaptureInventory(pending)) return false;
         CaptureCurrentProgression(pending);
@@ -2220,7 +2220,7 @@ if (serverCharacter != null)
             return SaveHubResources(revision, capacity, hash);
         var character = GetLocalLivingCharacter();
         if (character == null || !character.isInDungeon || transitionLock == null ||
-            !transitionLock.IsLocked.Value || SceneManager.GetActiveScene().name != "MapaTEST") return false;
+            !transitionLock.IsLocked.Value || SceneManager.GetActiveScene().name != "DungeonMap") return false;
         var pending = CloneCharacter(character);
         if (!CaptureTransitionInventory(pending, revision, capacity, hash)) return false;
         CaptureCurrentProgression(pending);

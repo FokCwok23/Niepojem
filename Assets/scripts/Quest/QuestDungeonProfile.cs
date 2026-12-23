@@ -12,6 +12,14 @@ public class QuestRoomRule
     [Range(0f, 100f)] public float spawnChance = 100f;
 }
 
+public enum DungeonEntryMode
+{
+    Auto = 0,          // Old gated profiles remain story maps.
+    HubTickets = 1,    // One shared HUB ticket per expedition.
+    Unlimited = 2,
+    StoryQuest = 3     // Every player must meet personal story access rules.
+}
+
 [CreateAssetMenu(fileName = "QuestDungeonProfile", menuName = "Quests/Dungeon Profile")]
 public class QuestDungeonProfile : ScriptableObject
 {
@@ -24,8 +32,28 @@ public class QuestDungeonProfile : ScriptableObject
     public Sprite mapPreview;
     public string DisplayName => string.IsNullOrWhiteSpace(mapName) ? profileId : mapName;
 
+    [Header("HUB entry")]
+    [Tooltip("Auto: Forest is unlimited, existing quest-gated profiles are StoryQuest, other maps use HUB tickets.")]
+    public DungeonEntryMode entryMode = DungeonEntryMode.Auto;
+
+    public DungeonEntryMode EffectiveEntryMode
+    {
+        get
+        {
+            if (string.Equals(profileId, "forest", StringComparison.OrdinalIgnoreCase))
+                return DungeonEntryMode.Unlimited;
+            if (entryMode == DungeonEntryMode.Auto)
+                return entryRequirements != null && entryRequirements.HasConditions
+                    ? DungeonEntryMode.StoryQuest : DungeonEntryMode.HubTickets;
+            return entryMode;
+        }
+    }
+
+    public bool UsesHubEntryTickets => EffectiveEntryMode == DungeonEntryMode.HubTickets;
+    public bool RequiresStoryAccess => EffectiveEntryMode == DungeonEntryMode.StoryQuest;
+
     [Header("Generation / requirements")]
-    [Tooltip("All/Any requirements for entering this map profile.")]
+    [Tooltip("All/Any personal requirements for StoryQuest entry. Ignored for explicit normal maps.")]
     public QuestContentRules entryRequirements = new QuestContentRules();
     [Tooltip("Leave empty to use RoomManager's ordinary room prefabs.")]
     public GameObject[] roomVariants = Array.Empty<GameObject>();

@@ -135,7 +135,7 @@ public class InventoryTransitionLock : NetworkBehaviour
 
         switch (sceneName)
         {
-            case "MapaTEST":
+            case "DungeonMap":
 
                 CompleteDungeonEntry();
 

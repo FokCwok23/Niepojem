@@ -1643,7 +1643,7 @@ quality =
                 isInDungeon = false;
                 return true;
 
-            case "MapaTEST":
+            case "DungeonMap":
                 isInDungeon = true;
                 return true;
 

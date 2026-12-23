@@ -109,7 +109,7 @@ public class HubReturnPortal : NetworkBehaviour
         if (ReturnInProgress ||
             DungeonPortal.EntryInProgress ||
             phase != ReturnPhase.Idle ||
-            SceneManager.GetActiveScene().name != "MapaTEST")
+            SceneManager.GetActiveScene().name != "DungeonMap")
         {
             readySystem.ResetReadyState();
             return;

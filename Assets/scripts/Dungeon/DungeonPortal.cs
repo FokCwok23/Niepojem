@@ -9,7 +9,7 @@ using Unity.Collections;
 public partial class DungeonPortal : NetworkBehaviour
 {
     [Header("Scene Settings")]
-    [SerializeField] private string dungeonScene = "MapaTEST";
+    [SerializeField] private string dungeonScene = "DungeonMap";
 
     [Header("Quest Map")]
     [Tooltip("Optional profile registered in the destination RoomManager. Uses the same gameplay scene.")]
@@ -792,21 +792,48 @@ public partial class DungeonPortal : NetworkBehaviour
             return;
         }
 
+        // Re-read the shared ledger after ALL participant save confirmations.
+        // Debit once for the expedition, not once per participant.
+        if (!EvaluateMap(entrySelectedProfile, entryQuestSnapshot, out string accessReason))
+        {
+            AbortEntry(accessReason ?? "Map access changed.");
+            return;
+        }
+
+        bool paid = entrySelectedProfile != null && entrySelectedProfile.UsesHubEntryTickets;
+        if (paid && !HUBSaveSystem.TrySpendMapEntry(entrySelectedProfile))
+        {
+            AbortEntry("Unable to spend a HUB map entry.");
+            return;
+        }
+
         phase = EntryPhase.Loading;
 
         if (entryQuestSnapshot != null && QuestManager.Instance != null)
             QuestManager.Instance.PrepareExpedition(entryResolvedScene,
                 entrySelectedProfile != null ? entrySelectedProfile.profileId : "", entryQuestSnapshot);
 
-        var status = manager.SceneManager.LoadScene(
-            entryResolvedScene,
-            LoadSceneMode.Single
-        );
+        SceneEventProgressStatus status;
+        try
+        {
+            status = manager.SceneManager.LoadScene(entryResolvedScene, LoadSceneMode.Single);
+        }
+        catch (System.Exception exception)
+        {
+            if (QuestManager.Instance != null) QuestManager.Instance.ClearPreparedExpedition();
+            Debug.LogError("[DungeonPortal] Scene launch outcome uncertain: " + exception);
+            AbortEntry("Scene load threw an exception.");
+            return;
+        }
 
         if (status != SceneEventProgressStatus.Started)
         {
             if (QuestManager.Instance != null)
                 QuestManager.Instance.ClearPreparedExpedition();
+
+            // NGO explicitly rejected the start, so return this expedition's ticket.
+            if (paid && !HUBSaveSystem.TryRefundMapEntry(entrySelectedProfile))
+                Debug.LogError("[HUBEntries] Refund failed; check HUB save before retrying.");
             AbortEntry("Scene loading failed: " + status);
             return;
         }

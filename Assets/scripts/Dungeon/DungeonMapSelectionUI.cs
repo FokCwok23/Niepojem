@@ -48,6 +48,10 @@ public class DungeonMapSelectionUI : MonoBehaviour
     public string readyCountFormat = "Ready: {ready}/{total}";
     public string partyMapFormat = "Party map: {map}";
     public string portalInstruction = "W at the portal to ready";
+    public string entryCountFormat = "Entries: {count}";
+    public string unlimitedEntriesText = "Unlimited";
+    public string storyEntriesText = "Story access";
+    public string unknownEntriesText = "Checking entries...";
 
     [Header("Editable status colors")]
     public Color availableColor = new Color(0.65f, 0.87f, 0.59f);
@@ -214,6 +218,8 @@ public class DungeonMapSelectionUI : MonoBehaviour
             row.mapName.text = profile != null ? profile.DisplayName : "Missing map";
             row.status.text = i == selected ? selectedText + (open ? "" : " / " + lockedText)
                 : open ? availableText : lockedText;
+            if (profile != null)
+                row.status.text += " | " + EntryLabel(i, profile);
             row.status.color = !open ? lockedColor : i == selected ? selectedColor : availableColor;
             if (row.icon != null)
             {
@@ -231,6 +237,8 @@ public class DungeonMapSelectionUI : MonoBehaviour
         mapName.text = shown != null ? shown.DisplayName : noMapText;
         description.text = shown != null ? shown.description : "";
         availability.text = canShow ? availableText : lockedText + " — " + reason;
+        if (shown != null)
+            availability.text = EntryLabel(previewIndex, shown) + "\n" + availability.text;
         availability.color = canShow ? availableColor : lockedColor;
         if (preview != null)
         {
@@ -253,6 +261,15 @@ public class DungeonMapSelectionUI : MonoBehaviour
         message.text = portal.IsPreparing ? preparingText :
             !string.IsNullOrEmpty(ready.QuestBlockReason) ? ready.QuestBlockReason :
             chosen != null && !selectedAvailable ? portal.GetMapBlockReason(selected) : "";
+    }
+
+    private string EntryLabel(int index, QuestDungeonProfile profile)
+    {
+        long balance = portal.GetMapEntryBalance(index);
+        if (balance == -2) return unknownEntriesText;
+        if (profile.RequiresStoryAccess) return storyEntriesText;
+        if (balance == -1) return unlimitedEntriesText;
+        return entryCountFormat.Replace("{count}", balance.ToString());
     }
 
     private void SelectPreview()

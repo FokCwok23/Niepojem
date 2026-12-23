@@ -12,7 +12,7 @@ EditorBuildSettings:
     path: Assets/Scenes/MapaHUB.unity
     guid: 1d917e298dae0a64db81b663a90618f0
   - enabled: 1
-    path: Assets/Scenes/MapaTEST.unity
+    path: Assets/Scenes/DungeonMap.unity
     guid: b1426e82ddab95340aaca5f2add81847
   - enabled: 1
     path: Assets/Scenes/FokTest.unity

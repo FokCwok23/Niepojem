@@ -101,6 +101,74 @@ public sealed class QuestExpeditionSnapshot
         return true;
     }
 
+    // Evaluate All/Any separately for each viewer, not once for the group.
+    // This does not change the existing content-spawn/quest-room eligibility.
+    public bool AllowsStoryMap(QuestContentRules rules, out string reason)
+    {
+        reason = null;
+        if (rules == null || !rules.HasConditions) return true;
+        if (!Enum.IsDefined(typeof(QuestGateMatch), rules.match) || viewers.Count == 0)
+        {
+            reason = "Invalid story map rules or empty party.";
+            return false;
+        }
+        foreach (QuestContentCondition condition in rules.conditions)
+            if (!ValidateCondition(condition, out reason)) return false;
+
+        foreach (QuestViewer viewer in viewers)
+        {
+            bool any = false;
+            string firstFailure = null;
+            foreach (QuestContentCondition condition in rules.conditions)
+            {
+                bool allowed = AllowsStoryCondition(condition, viewer, out string failure);
+                if (allowed) any = true;
+                else
+                {
+                    if (firstFailure == null) firstFailure = failure;
+                    if (rules.match == QuestGateMatch.All)
+                    {
+                        reason = viewer.Participant.CharacterId + ": " + failure;
+                        return false;
+                    }
+                }
+            }
+            if (rules.match == QuestGateMatch.Any && !any)
+            {
+                reason = viewer.Participant.CharacterId + ": " + firstFailure;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private bool AllowsStoryCondition(QuestContentCondition condition, QuestViewer viewer,
+        out string reason)
+    {
+        QuestData quest = condition.quest;
+        if (!QuestRequirements.CanAccessStoryMap(quest, viewer.Participant, HubStatus,
+            condition.gate, out reason)) return false;
+        if (string.IsNullOrEmpty(condition.objectiveId)) return true;
+
+        int index = Array.FindIndex(quest.objectives, x => x.objectiveId == condition.objectiveId);
+        QuestObjectiveData objective = quest.objectives[index];
+        QuestRecord record = quest.IsSharedHubQuest ? hub.GetRecord(quest.questId)
+            : viewer.Personal.GetRecord(quest.questId);
+        QuestObjectiveProgress progress = record?.GetObjective(objective.objectiveId);
+        bool active = record != null && record.CanAdvanceObjective(quest, index,
+            objective.objectiveType, objective.TargetId);
+        bool ahead = record != null && (record.status == QuestStatus.Completed ||
+            record.status == QuestStatus.ReadyToTurnIn ||
+            (progress != null && progress.amount >= objective.requiredAmount));
+        if (!active && !ahead)
+        {
+            reason = quest.questName + ": required objective has not been reached.";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
     private bool ValidateCondition(QuestContentCondition condition, out string reason)
     {
         if (condition == null || condition.quest == null ||

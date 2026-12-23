@@ -10126,6 +10126,7 @@ Transform:
   m_Children:
   - {fileID: 314008807}
   - {fileID: 1063323581}
+  - {fileID: 1087519348}
   m_Father: {fileID: 1681948319}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &708264375
@@ -15732,12 +15733,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1087519347}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalRotation: {x: 2.3283062e-10, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 5, y: 5, z: 5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1317013013}
+  m_Father: {fileID: 708264374}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1087585273
 GameObject:
@@ -19178,7 +19179,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1087585274}
-  - {fileID: 1087519348}
   - {fileID: 1847089048}
   m_Father: {fileID: 1681948319}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -32924,7 +32924,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: dungeonScene
-      value: MapaTEST
+      value: DungeonMap
       objectReference: {fileID: 0}
     - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: mapChoices.Array.size

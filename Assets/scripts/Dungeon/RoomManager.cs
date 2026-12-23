@@ -215,7 +215,8 @@ private int blackBorderSize = 4;
             {
                 expedition = prepared;
                 if (!TryConfigureProfile(profileId) ||
-                    (activeProfile != null && !expedition.Allows(activeProfile.entryRequirements, out _)))
+                    (activeProfile != null && activeProfile.RequiresStoryAccess &&
+                        !expedition.AllowsStoryMap(activeProfile.entryRequirements, out _)))
                 {
                     Debug.LogError("[QuestMap] Profile missing, duplicated or unauthorized. Generating default map without quest content.", this);
                     expedition = null;

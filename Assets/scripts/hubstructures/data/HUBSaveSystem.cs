@@ -9,6 +9,10 @@ using Unity.Netcode;
 public class HUBSaveSystem : MonoBehaviour
 {
     [Header("Debug")]
+#if UNITY_EDITOR
+    [SerializeField] private QuestDungeonProfile debugMapEntryProfile;
+    [SerializeField] private long debugMapEntryAmount = 5;
+#endif
     [SerializeField] private bool debugLogs = true;
 
     private const int SaveVersion = 1;
@@ -47,6 +51,26 @@ public class HUBSaveSystem : MonoBehaviour
             new List<StationRecord>();
 
         public QuestProgressData questProgress = new QuestProgressData();
+        public List<MapEntryRecord> mapEntries = new List<MapEntryRecord>();
+    }
+
+    [Serializable]
+    private class MapEntryRecord
+    {
+        public string profileId;
+        public long balance;
+    }
+
+    private static bool ValidMapEntries(List<MapEntryRecord> entries)
+    {
+        // Old saves have no ledger. No tickets are granted automatically.
+        if (entries == null) return true;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (MapEntryRecord entry in entries)
+            if (entry == null || !ItemDatabase.IsValidItemId(entry.profileId) ||
+                entry.balance < 0 || !ids.Add(entry.profileId))
+                return false;
+        return true;
     }
 
     [Serializable]
@@ -291,7 +315,8 @@ public class HUBSaveSystem : MonoBehaviour
             if (data == null ||
                 data.version != SaveVersion ||
                 data.stations == null ||
-                !QuestProgressData.IsStructurallyValid(data.questProgress))
+                !QuestProgressData.IsStructurallyValid(data.questProgress) ||
+                !ValidMapEntries(data.mapEntries))
             {
                 return false;
             }
@@ -377,7 +402,8 @@ public class HUBSaveSystem : MonoBehaviour
             stations = new List<StationRecord>(
                 currentRecords.Values
             ),
-            questProgress = existingData.questProgress ?? new QuestProgressData()
+            questProgress = existingData.questProgress ?? new QuestProgressData(),
+            mapEntries = existingData.mapEntries ?? new List<MapEntryRecord>()
         };
 
         // Keep the save order consistent.
@@ -492,7 +518,8 @@ public class HUBSaveSystem : MonoBehaviour
             data = JsonUtility.FromJson<HUBSaveData>(File.ReadAllText(path));
 
             if (data == null || data.version != SaveVersion || data.stations == null ||
-                !QuestProgressData.IsStructurallyValid(data.questProgress))
+                !QuestProgressData.IsStructurallyValid(data.questProgress) ||
+                !ValidMapEntries(data.mapEntries))
                 return false;
 
             HashSet<string> stationIds = new HashSet<string>(StringComparer.Ordinal);
@@ -554,6 +581,103 @@ public class HUBSaveSystem : MonoBehaviour
             return false;
         }
     }
+
+    // ==============================
+    // SHARED HUB MAP TICKETS
+    // ==============================
+
+    // Read one fresh ledger snapshot for the station. No client-owned balance.
+    public static bool TryReadMapEntries(out Dictionary<string, long> balances)
+    {
+        balances = null;
+        if (!IsQuestHostAvailable() || !ReadHUBDocument(out HUBSaveData data))
+            return false;
+        balances = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (data.mapEntries != null)
+            foreach (MapEntryRecord entry in data.mapEntries)
+                balances.Add(entry.profileId, entry.balance);
+        return true;
+    }
+
+    // Server/host-only reward integration. Can be called while in a dungeon,
+    // so future drops, quests and exits can award tickets to the same HUB save.
+    public static bool TryGrantMapEntries(QuestDungeonProfile profile, long amount)
+    {
+        return profile != null && profile.UsesHubEntryTickets && amount > 0 &&
+            TryAdjustMapEntries(profile.profileId, amount);
+    }
+
+    // Only the HUB-to-dungeon entry portal is allowed to debit the purse.
+    internal static bool TrySpendMapEntry(QuestDungeonProfile profile)
+    {
+        return profile != null && profile.UsesHubEntryTickets &&
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MapaHUB" &&
+            TryAdjustMapEntries(profile.profileId, -1);
+    }
+
+    internal static bool TryRefundMapEntry(QuestDungeonProfile profile)
+    {
+        return profile != null && profile.UsesHubEntryTickets &&
+            TryAdjustMapEntries(profile.profileId, 1);
+    }
+
+    private static bool TryAdjustMapEntries(string profileId, long change)
+    {
+        if (!IsQuestHostAvailable() || !ItemDatabase.IsValidItemId(profileId) ||
+            change == 0 || !ReadHUBDocument(out HUBSaveData data))
+            return false;
+
+        try
+        {
+            if (data.mapEntries == null)
+                data.mapEntries = new List<MapEntryRecord>();
+            MapEntryRecord record = data.mapEntries.Find(row => row.profileId == profileId);
+            long previous = record != null ? record.balance : 0L;
+            long next = checked(previous + change);
+            if (next < 0) return false;
+            if (record == null)
+            {
+                if (next > 0)
+                    data.mapEntries.Add(new MapEntryRecord { profileId = profileId, balance = next });
+            }
+            else if (next == 0)
+                data.mapEntries.Remove(record);
+            else
+                record.balance = next;
+
+            data.mapEntries.Sort((a, b) => string.CompareOrdinal(a.profileId, b.profileId));
+            string path = SavePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, JsonUtility.ToJson(data, true));
+            if (File.Exists(path))
+                File.Replace(tempPath, path, path + ".bak");
+            else
+                File.Move(tempPath, path);
+
+            Debug.Log("[HUBEntries] " + profileId + ": " + previous + " -> " + next);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[HUBEntries] Cannot update ledger: " + exception.Message);
+            return false;
+        }
+    }
+
+#if UNITY_EDITOR
+    [ContextMenu("Debug/Grant HUB Map Entries")]
+    private void DebugGrantMapEntries()
+    {
+        if (!Application.isPlaying || !IsQuestHostAvailable())
+        {
+            Debug.LogWarning("[HUBEntries] Start a host session first.", this);
+            return;
+        }
+        Debug.Log("[HUBEntries] Debug grant: " +
+            TryGrantMapEntries(debugMapEntryProfile, debugMapEntryAmount), this);
+    }
+#endif
 
     // ==============================
     // CLEANUP

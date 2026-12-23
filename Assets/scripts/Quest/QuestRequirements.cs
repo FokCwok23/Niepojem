@@ -179,6 +179,35 @@ public static class QuestRequirements
         return true;
     }
 
+    // Dedicated story-map access: every individual must be eligible.
+    // Already-completed players may accompany teammates who still need the quest.
+    public static bool CanAccessStoryMap(QuestData quest, QuestParticipant player,
+        Func<QuestData, QuestStatus> hubStatus, QuestContentGate gate, out string reason)
+    {
+        if (!ValidateInput(quest, out reason)) return false;
+        if (player == null || !player.IsValid ||
+            !Enum.IsDefined(typeof(QuestContentGate), gate))
+        {
+            reason = "Invalid player or map gate.";
+            return false;
+        }
+
+        if (!PreconditionsMet(quest, player, hubStatus, out reason)) return false;
+        if (!TryReadStatus(quest, player, hubStatus, out QuestStatus status))
+        {
+            reason = "Quest progress unavailable.";
+            return false;
+        }
+        if (gate == QuestContentGate.Active && status == QuestStatus.NotStarted)
+        {
+            reason = "Required quest has not been accepted.";
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
     private static bool ValidateInput(QuestData quest, out string reason)
     {
         if (quest == null)

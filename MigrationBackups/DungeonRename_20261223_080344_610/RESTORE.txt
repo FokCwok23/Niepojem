@@ -1,0 +1,5 @@
+Restore with Unity closed or revert your Git commit.
+Original scene: Assets/Scenes/MapaTEST.unity
+Renamed scene: Assets/Scenes/DungeonMap.unity
+If the scene was moved, move it and its .meta back before copying backed up files.
+Copy the backed up Assets and ProjectSettings trees into the project root.
