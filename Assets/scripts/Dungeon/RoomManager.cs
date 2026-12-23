@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
+using UnityEngine.SceneManagement;
+using Unity.Collections;
+using System.Text;
 
 public class RoomManager : NetworkBehaviour
 {
@@ -45,14 +48,22 @@ public class RoomManager : NetworkBehaviour
 
         public int startX;
         public int startY;
+        // The client uses exactly the profile and room indexes selected by the host.
+        public string profileId;
+        public bool blackFillerEnabled;
+        public int blackFillerBorder;
 
         public List<MapPiece> pieces = new List<MapPiece>();
     }
 
     private MapLayout layout;
 
-    private readonly NetworkVariable<Unity.Collections.FixedString4096Bytes> layoutJson =
-        new NetworkVariable<Unity.Collections.FixedString4096Bytes>();
+    // Replicate large layouts in chunks. Commit the expected count only after all
+    // chunks are added; clients also handle late joins and either delivery order.
+    private NetworkList<FixedString4096Bytes> layoutChunks;
+    private readonly NetworkVariable<int> layoutChunkCount = new NetworkVariable<int>();
+    private const int LayoutChunkChars = 900;
+    private const int MaxLayoutChunks = 128;
 
     public int DungeonSeed => dungeonSeed.Value;
 
@@ -64,6 +75,21 @@ public class RoomManager : NetworkBehaviour
 
     [Header("Special Rooms")]
     [SerializeField] GameObject teleportationRoomPrefab;
+
+    [Header("Quest Rooms / Map Profiles")]
+    [SerializeField] private QuestRoomRule[] defaultQuestRooms = System.Array.Empty<QuestRoomRule>();
+    [SerializeField] private QuestDungeonProfile[] availableProfiles = System.Array.Empty<QuestDungeonProfile>();
+
+    private QuestDungeonProfile activeProfile;
+    private QuestExpeditionSnapshot expedition;
+    private readonly List<QuestRoomRule> activeQuestRooms = new List<QuestRoomRule>();
+    private readonly Queue<int> pendingQuestRooms = new Queue<int>();
+    private bool waitingForQuestRoster;
+    private float questRosterDeadline;
+
+    private GameObject[] ActiveRoomPrefabs =>
+        activeProfile != null && activeProfile.roomVariants != null &&
+        activeProfile.roomVariants.Length > 0 ? activeProfile.roomVariants : roomPrefabs;
 
     [Header("Corridor Prefabs")]
     [SerializeField] GameObject horizontalCorridorPrefab;
@@ -131,9 +157,41 @@ private int blackBorderSize = 4;
 
     public Transform PlayerSpawnPoint { get; private set; }
 
+    private GameObject ActiveStartingRoom => activeProfile != null && activeProfile.startingRoomPrefab != null
+        ? activeProfile.startingRoomPrefab : startingRoomPrefab;
+    private GameObject ActiveTeleportationRoom => activeProfile != null && activeProfile.teleportationRoomPrefab != null
+        ? activeProfile.teleportationRoomPrefab : teleportationRoomPrefab;
+    private GameObject ActiveHorizontalCorridor => activeProfile != null && activeProfile.horizontalCorridorPrefab != null
+        ? activeProfile.horizontalCorridorPrefab : horizontalCorridorPrefab;
+    private GameObject ActiveVerticalCorridor => activeProfile != null && activeProfile.verticalCorridorPrefab != null
+        ? activeProfile.verticalCorridorPrefab : verticalCorridorPrefab;
+
+    private int runtimeMinRooms, runtimeMaxRooms, runtimeMaxDistance, runtimeGridX, runtimeGridY, runtimeBlackBorder;
+    private float runtimeExtraChance, runtimeRoomWidth, runtimeRoomHeight, runtimeCorridorWidth, runtimeCorridorHeight;
+    private bool runtimeBlackFiller;
+
+    private void ApplyGenerationSettings()
+    {
+        bool use = activeProfile != null && activeProfile.overrideGenerationSettings;
+        runtimeMinRooms = use ? activeProfile.minRooms : minRooms;
+        runtimeMaxRooms = use ? activeProfile.maxRooms : maxRooms;
+        runtimeMaxDistance = use ? activeProfile.maxRoomDistanceFromStart : maxRoomDistanceFromStart;
+        runtimeGridX = use ? activeProfile.gridSizeX : gridSizeX;
+        runtimeGridY = use ? activeProfile.gridSizeY : gridSizeY;
+        runtimeExtraChance = use ? activeProfile.extraConnectionChance : extraConnectionChance;
+        runtimeRoomWidth = use ? activeProfile.roomWidth : roomWidth;
+        runtimeRoomHeight = use ? activeProfile.roomHeight : roomHeight;
+        runtimeCorridorWidth = use ? activeProfile.corridorWidth : corridorWidth;
+        runtimeCorridorHeight = use ? activeProfile.corridorHeight : corridorHeight;
+        runtimeBlackFiller = use ? activeProfile.generateBlackRooms : generateBlackRooms;
+        runtimeBlackBorder = use ? activeProfile.blackBorderSize : blackBorderSize;
+    }
+
     private void Awake()
     {
         Instance = this;
+        layoutChunks = new NetworkList<FixedString4096Bytes>();
+        ApplyGenerationSettings();
     }
 
     // ==========================================
@@ -147,44 +205,77 @@ private int blackBorderSize = 4;
             dungeonSeed.Value =
                 UnityEngine.Random.Range(1, int.MaxValue);
 
-            layout = new MapLayout
+            layoutChunkCount.Value = 0;
+            layoutChunks.Clear();
+            layout = new MapLayout();
+
+            QuestManager manager = QuestManager.Instance;
+            if (manager != null && manager.TryTakePreparedExpedition(gameObject.scene.name,
+                out QuestExpeditionSnapshot prepared, out string profileId))
             {
-                width = gridSizeX,
-                height = gridSizeY,
+                expedition = prepared;
+                if (!TryConfigureProfile(profileId) ||
+                    (activeProfile != null && !expedition.Allows(activeProfile.entryRequirements, out _)))
+                {
+                    Debug.LogError("[QuestMap] Profile missing, duplicated or unauthorized. Generating default map without quest content.", this);
+                    expedition = null;
+                    TryConfigureProfile("");
+                }
+                InitializeGeneration();
+            }
+            else
+            {
+                TryConfigureProfile("");
 
-                cellWidth = roomWidth,
-                cellHeight = roomHeight,
-
-                corridorWidth = corridorWidth,
-                corridorHeight = corridorHeight
-            };
-
-            InitializeGeneration();
+                // Direct scene tests may initialize players slightly after RoomManager.
+                if (manager != null && !manager.TryCaptureExpedition(out expedition, out _))
+                {
+                    waitingForQuestRoster = true;
+                    questRosterDeadline = Time.realtimeSinceStartup + 8f;
+                }
+                else
+                    InitializeGeneration();
+            }
         }
         else
         {
-            layoutJson.OnValueChanged += OnLayoutChanged;
-
-            if (layoutJson.Value.Length > 0)
-            {
-                BuildClientMap(layoutJson.Value.ToString());
-            }
+            layoutChunks.OnListChanged += OnLayoutChunkChanged;
+            layoutChunkCount.OnValueChanged += OnLayoutCountChanged;
+            TryBuildReceivedLayout();
         }
     }
 
-    private void OnLayoutChanged(
-        Unity.Collections.FixedString4096Bytes oldValue,
-        Unity.Collections.FixedString4096Bytes newValue)
+    private void OnLayoutChunkChanged(NetworkListEvent<FixedString4096Bytes> change)
     {
-        if (newValue.Length > 0)
-        {
-            BuildClientMap(newValue.ToString());
-        }
+        TryBuildReceivedLayout();
+    }
+
+    private void OnLayoutCountChanged(int previous, int current)
+    {
+        TryBuildReceivedLayout();
+    }
+
+    private void TryBuildReceivedLayout()
+    {
+        int count = layoutChunkCount.Value;
+        if (generationStarted || count <= 0 || count > MaxLayoutChunks || layoutChunks.Count != count)
+            return;
+
+        StringBuilder json = new StringBuilder(count * LayoutChunkChars);
+        for (int i = 0; i < count; i++)
+            json.Append(layoutChunks[i].ToString());
+        BuildClientMap(json.ToString());
     }
 
 public override void OnNetworkDespawn()
 {
-    layoutJson.OnValueChanged -= OnLayoutChanged;
+    layoutChunks.OnListChanged -= OnLayoutChunkChanged;
+    layoutChunkCount.OnValueChanged -= OnLayoutCountChanged;
+    waitingForQuestRoster = false;
+    expedition = null;
+    pendingQuestRooms.Clear();
+    activeQuestRooms.Clear();
+    if (Instance == this) Instance = null;
 
     if (blackFillerGenerator != null)
     {
@@ -199,20 +290,17 @@ public override void OnNetworkDespawn()
     private GameObject CreatePiece(
         GameObject prefab,
         Vector2Int index,
-        string objectName)
+        string objectName,
+        int kind,
+        int questRoomVariant = -1)
     {
-        int kind =
-            prefab == startingRoomPrefab ? 0 :
-            prefab == teleportationRoomPrefab ? 1 :
-            prefab == horizontalCorridorPrefab ? 2 :
-            prefab == verticalCorridorPrefab ? 3 : 4;
 
         layout.pieces.Add(new MapPiece
         {
             kind = kind,
 
-            variant = kind == 4
-                ? System.Array.IndexOf(roomPrefabs, prefab)
+            variant = kind == 5 ? questRoomVariant : kind == 4
+                ? System.Array.IndexOf(ActiveRoomPrefabs, prefab)
                 : 0,
 
             x = index.x,
@@ -246,30 +334,50 @@ public override void OnNetworkDespawn()
         MapLayout data =
             JsonUtility.FromJson<MapLayout>(json);
 
-        gridSizeX = data.width;
-        gridSizeY = data.height;
+        if (data == null || data.pieces == null || data.width < 5 || data.height < 5 ||
+            data.width > 64 || data.height > 64 || data.blackFillerBorder < 0 || data.blackFillerBorder > 32 ||
+            !ValidDimension(data.cellWidth) || !ValidDimension(data.cellHeight) ||
+            !ValidDimension(data.corridorWidth) || !ValidDimension(data.corridorHeight) ||
+            !TryConfigureProfile(data.profileId))
+        {
+            Debug.LogError("[QuestMap] Received an invalid map or unknown profile. Verify identical RoomManager profile configuration.", this);
+            return;
+        }
 
-        roomWidth = data.cellWidth;
-        roomHeight = data.cellHeight;
+        // Validate every prefab before instantiating any map pieces.
+        foreach (MapPiece piece in data.pieces)
+        {
+            GameObject prefab = ResolvePiecePrefab(piece);
+            if (piece == null || prefab == null || piece.x < 0 || piece.x >= data.width ||
+                piece.y < 0 || piece.y >= data.height ||
+                ((piece.kind != 2 && piece.kind != 3) && prefab.GetComponent<Room>() == null))
+            {
+                Debug.LogError("[QuestMap] Map piece references an invalid prefab or position.", this);
+                return;
+            }
+        }
 
-        corridorWidth = data.corridorWidth;
-        corridorHeight = data.corridorHeight;
+        runtimeGridX = data.width;
+        runtimeGridY = data.height;
+
+        runtimeRoomWidth = data.cellWidth;
+        runtimeRoomHeight = data.cellHeight;
+
+        runtimeCorridorWidth = data.corridorWidth;
+        runtimeCorridorHeight = data.corridorHeight;
+        runtimeBlackFiller = data.blackFillerEnabled;
+        runtimeBlackBorder = data.blackFillerBorder;
 
         startingRoomIndex = new Vector2Int(
             data.startX,
             data.startY
         );
 
-        roomGrid = new int[gridSizeX, gridSizeY];
+        roomGrid = new int[runtimeGridX, runtimeGridY];
 
         foreach (MapPiece piece in data.pieces)
         {
-            GameObject prefab =
-                piece.kind == 0 ? startingRoomPrefab :
-                piece.kind == 1 ? teleportationRoomPrefab :
-                piece.kind == 2 ? horizontalCorridorPrefab :
-                piece.kind == 3 ? verticalCorridorPrefab :
-                roomPrefabs[piece.variant];
+            GameObject prefab = ResolvePiecePrefab(piece);
 
             Vector2Int index =
                 new Vector2Int(piece.x, piece.y);
@@ -322,6 +430,9 @@ public override void OnNetworkDespawn()
     // INITIALIZE GENERATION
     // ==========================================
 
+    private static bool ValidDimension(float value) =>
+        !float.IsNaN(value) && !float.IsInfinity(value) && value >= 0.01f && value <= 10000f;
+
     private void InitializeGeneration()
     {
         if (generationStarted)
@@ -335,9 +446,11 @@ public override void OnNetworkDespawn()
         Debug.Log("Dungeon Seed: " + dungeonSeed.Value);
         Debug.Log("RoomManager uruchomiony!");
 
-        if (minRooms < 1 ||
-            maxRooms < minRooms ||
-            maxRooms == int.MaxValue)
+        if (runtimeMinRooms < 1 ||
+            runtimeMaxRooms < runtimeMinRooms ||
+            runtimeMaxRooms > 100 || runtimeMaxDistance < 0 || runtimeMaxDistance > 64 ||
+            runtimeBlackBorder < 0 || runtimeBlackBorder > 32 ||
+            float.IsNaN(runtimeExtraChance) || runtimeExtraChance < 0f || runtimeExtraChance > 100f)
         {
             Debug.LogError(
                 "Niepoprawny zakres liczby pokoi!"
@@ -347,7 +460,7 @@ public override void OnNetworkDespawn()
             return;
         }
 
-        if (gridSizeX < 5 || gridSizeY < 5)
+        if (runtimeGridX < 5 || runtimeGridY < 5 || runtimeGridX > 64 || runtimeGridY > 64)
         {
             Debug.LogError(
                 "Siatka musi miec minimum 5x5!"
@@ -357,10 +470,10 @@ public override void OnNetworkDespawn()
             return;
         }
 
-        if (roomWidth <= 0f ||
-            roomHeight <= 0f ||
-            corridorWidth <= 0f ||
-            corridorHeight <= 0f)
+        if (!ValidDimension(runtimeRoomWidth) ||
+            !ValidDimension(runtimeRoomHeight) ||
+            !ValidDimension(runtimeCorridorWidth) ||
+            !ValidDimension(runtimeCorridorHeight))
         {
             Debug.LogError(
                 "Wymiary pokoi i korytarzy musza byc wieksze od 0!"
@@ -370,14 +483,14 @@ public override void OnNetworkDespawn()
             return;
         }
 
-        if (startingRoomPrefab == null ||
-            teleportationRoomPrefab == null ||
-            roomPrefabs == null ||
-            roomPrefabs.Length == 0 ||
-            horizontalCorridorPrefab == null ||
-            verticalCorridorPrefab == null ||
-            startingRoomPrefab.GetComponent<Room>() == null ||
-            teleportationRoomPrefab.GetComponent<Room>() == null)
+        if (ActiveStartingRoom == null ||
+            ActiveTeleportationRoom == null ||
+            ActiveRoomPrefabs == null ||
+            ActiveRoomPrefabs.Length == 0 ||
+            ActiveHorizontalCorridor == null ||
+            ActiveVerticalCorridor == null ||
+            ActiveStartingRoom.GetComponent<Room>() == null ||
+            ActiveTeleportationRoom.GetComponent<Room>() == null)
         {
             Debug.LogError(
                 "Nie przypisano wszystkich prefabow pokoi!"
@@ -387,20 +500,30 @@ public override void OnNetworkDespawn()
             return;
         }
 
-        roomGrid = new int[gridSizeX, gridSizeY];
+        layout.width = runtimeGridX;
+        layout.height = runtimeGridY;
+        layout.cellWidth = runtimeRoomWidth;
+        layout.cellHeight = runtimeRoomHeight;
+        layout.corridorWidth = runtimeCorridorWidth;
+        layout.corridorHeight = runtimeCorridorHeight;
+        layout.blackFillerEnabled = runtimeBlackFiller;
+        layout.blackFillerBorder = runtimeBlackBorder;
+
+        roomGrid = new int[runtimeGridX, runtimeGridY];
 
         targetRoomCount =
-            RandomRange(minRooms, maxRooms + 1);
+            RandomRange(runtimeMinRooms, runtimeMaxRooms + 1);
+
+        // Reserve slots for eligible unique quest rooms, without exceeding Max Rooms.
+        QueueQuestRooms();
+        targetRoomCount = Mathf.Max(targetRoomCount, Mathf.Min(runtimeMaxRooms, 1 + pendingQuestRooms.Count));
 
         Debug.Log(
             "Docelowa liczba zwyklych pokoi: " +
             targetRoomCount
         );
 
-        startingRoomIndex = new Vector2Int(
-            RandomRange(2, gridSizeX - 2),
-            RandomRange(2, gridSizeY - 2)
-        );
+        ChooseStartingPosition();
 
         layout.startX = startingRoomIndex.x;
         layout.startY = startingRoomIndex.y;
@@ -413,12 +536,70 @@ public override void OnNetworkDespawn()
         }
     }
 
+    // Pick a start with enough reachable room slots, reserving one grid
+    // room position for extraction even when the map is nearly full.
+    private void ChooseStartingPosition()
+    {
+        List<Vector2Int> candidates = new List<Vector2Int>();
+        int bestCapacity = -1;
+        for (int x = 2; x < runtimeGridX - 2; x++)
+        for (int y = 2; y < runtimeGridY - 2; y++)
+        {
+            int parityX = x % 2, parityY = y % 2;
+            int totalX = (runtimeGridX + 1 - parityX) / 2;
+            int totalY = (runtimeGridY + 1 - parityY) / 2;
+            int reachableX = 1 + Mathf.Min(x, runtimeMaxDistance) / 2 +
+                Mathf.Min(runtimeGridX - 1 - x, runtimeMaxDistance) / 2;
+            int reachableY = 1 + Mathf.Min(y, runtimeMaxDistance) / 2 +
+                Mathf.Min(runtimeGridY - 1 - y, runtimeMaxDistance) / 2;
+            int capacity = Mathf.Min(reachableX * reachableY, totalX * totalY - 1);
+            if (capacity >= targetRoomCount)
+            {
+                if (bestCapacity < targetRoomCount) candidates.Clear();
+                candidates.Add(new Vector2Int(x, y));
+                bestCapacity = Mathf.Max(bestCapacity, capacity);
+            }
+            else if (bestCapacity < targetRoomCount && capacity >= bestCapacity)
+            {
+                if (capacity > bestCapacity) candidates.Clear();
+                candidates.Add(new Vector2Int(x, y));
+                bestCapacity = capacity;
+            }
+        }
+
+        startingRoomIndex = candidates[RandomRange(0, candidates.Count)];
+        if (bestCapacity < targetRoomCount)
+        {
+            Debug.LogWarning("[RoomManager] Grid/distance too small for requested room count. " +
+                "Reducing " + targetRoomCount + " to " + bestCapacity + ".", this);
+            targetRoomCount = bestCapacity;
+        }
+    }
+
     // ==========================================
     // UPDATE
     // ==========================================
 
     private void Update()
     {
+        if (waitingForQuestRoster && IsServer && IsSpawned)
+        {
+            QuestManager manager = QuestManager.Instance;
+            if (manager != null && manager.TryCaptureExpedition(out expedition, out _))
+            {
+                waitingForQuestRoster = false;
+                InitializeGeneration();
+            }
+            else if (Time.realtimeSinceStartup >= questRosterDeadline)
+            {
+                waitingForQuestRoster = false;
+                expedition = null;
+                Debug.LogWarning("[QuestMap] Roster not ready. Generating a regular map with quest content disabled.", this);
+                InitializeGeneration();
+            }
+            return;
+        }
+
         if (!IsSpawned ||
             !IsServer ||
             !generationStarted ||
@@ -450,9 +631,9 @@ public override void OnNetworkDespawn()
     private bool IsInsideGrid(Vector2Int index)
     {
         return index.x >= 0 &&
-               index.x < gridSizeX &&
+               index.x < runtimeGridX &&
                index.y >= 0 &&
-               index.y < gridSizeY;
+               index.y < runtimeGridY;
     }
 
     // NOWE POZYCJONOWANIE POKOI I KORYTARZY
@@ -461,14 +642,14 @@ public override void OnNetworkDespawn()
         Vector2Int gridIndex)
     {
         float stepX =
-            (roomWidth + corridorWidth) / 2f;
+            (runtimeRoomWidth + runtimeCorridorWidth) / 2f;
 
         float stepY =
-            (roomHeight + corridorHeight) / 2f;
+            (runtimeRoomHeight + runtimeCorridorHeight) / 2f;
 
         return new Vector3(
-            stepX * (gridIndex.x - gridSizeX / 2),
-            stepY * (gridIndex.y - gridSizeY / 2),
+            stepX * (gridIndex.x - runtimeGridX / 2),
+            stepY * (gridIndex.y - runtimeGridY / 2),
             0f
         );
     }
@@ -485,7 +666,7 @@ public override void OnNetworkDespawn()
         );
 
         return Mathf.Max(distanceX, distanceY)
-            <= maxRoomDistanceFromStart;
+            <= runtimeMaxDistance;
     }
 
     private GameObject GetRandomRoomPrefab()
@@ -493,9 +674,9 @@ public override void OnNetworkDespawn()
         List<GameObject> validPrefabs =
             new List<GameObject>();
 
-        foreach (GameObject prefab in roomPrefabs)
+        foreach (GameObject prefab in ActiveRoomPrefabs)
         {
-            if (prefab != null &&
+            if (prefab != null && !IsReservedQuestRoom(prefab) &&
                 prefab.GetComponent<Room>() != null)
             {
                 validPrefabs.Add(prefab);
@@ -522,7 +703,7 @@ public override void OnNetworkDespawn()
 
     private void GenerateStartingRoom()
     {
-        if (startingRoomPrefab.GetComponent<Room>() == null)
+        if (ActiveStartingRoom.GetComponent<Room>() == null)
         {
             Debug.LogError(
                 "Starting Room nie posiada komponentu Room!"
@@ -532,9 +713,9 @@ public override void OnNetworkDespawn()
         }
 
         GameObject initialRoom = CreatePiece(
-            startingRoomPrefab,
+            ActiveStartingRoom,
             startingRoomIndex,
-            "StartingRoom"
+            "StartingRoom", 0
         );
 
         initialRoom.GetComponent<Room>().RoomIndex =
@@ -720,11 +901,13 @@ public override void OnNetworkDespawn()
 
         GameObject corridorPrefab =
             direction.x != 0
-                ? horizontalCorridorPrefab
-                : verticalCorridorPrefab;
+                ? ActiveHorizontalCorridor
+                : ActiveVerticalCorridor;
 
-        GameObject selectedRoomPrefab =
-            GetRandomRoomPrefab();
+        int questRoomVariant = pendingQuestRooms.Count > 0 ? pendingQuestRooms.Peek() : -1;
+        GameObject selectedRoomPrefab = questRoomVariant >= 0
+            ? activeQuestRooms[questRoomVariant].roomPrefab
+            : GetRandomRoomPrefab();
 
         if (corridorPrefab == null ||
             selectedRoomPrefab == null)
@@ -735,7 +918,7 @@ public override void OnNetworkDespawn()
         CreatePiece(
             corridorPrefab,
             corridorIndex,
-            "Corridor-" + roomCount
+            "Corridor-" + roomCount, direction.x != 0 ? 2 : 3
         );
 
         roomGrid[
@@ -746,8 +929,15 @@ public override void OnNetworkDespawn()
         GameObject newRoom = CreatePiece(
             selectedRoomPrefab,
             newRoomIndex,
-            "Room-" + (roomCount + 1)
-        );
+            "Room-" + (roomCount + 1),
+            questRoomVariant >= 0 ? 5 : 4,
+            questRoomVariant);
+
+        if (questRoomVariant >= 0)
+        {
+            pendingQuestRooms.Dequeue();
+            Debug.Log("[QuestMap] Created quest room: " + activeQuestRooms[questRoomVariant].contentId);
+        }
 
         newRoom.GetComponent<Room>().RoomIndex =
             newRoomIndex;
@@ -770,7 +960,7 @@ public override void OnNetworkDespawn()
 
     private void GenerateTeleportationRoom()
     {
-        if (teleportationRoomPrefab.GetComponent<Room>() == null)
+        if (ActiveTeleportationRoom.GetComponent<Room>() == null)
         {
             Debug.LogError(
                 "TeleportationRoom nie posiada komponentu Room!"
@@ -860,8 +1050,8 @@ public override void OnNetworkDespawn()
 
         GameObject corridorPrefab =
             bestCorridorIndex.x != bestRoomIndex.x
-                ? horizontalCorridorPrefab
-                : verticalCorridorPrefab;
+                ? ActiveHorizontalCorridor
+                : ActiveVerticalCorridor;
 
         if (corridorPrefab == null)
         {
@@ -875,7 +1065,7 @@ public override void OnNetworkDespawn()
         CreatePiece(
             corridorPrefab,
             bestCorridorIndex,
-            "TeleportationCorridor"
+            "TeleportationCorridor", bestCorridorIndex.x != bestRoomIndex.x ? 2 : 3
         );
 
         roomGrid[
@@ -884,9 +1074,9 @@ public override void OnNetworkDespawn()
         ] = CORRIDOR;
 
         GameObject teleportRoom = CreatePiece(
-            teleportationRoomPrefab,
+            ActiveTeleportationRoom,
             bestRoomIndex,
-            "TeleportationRoom"
+            "TeleportationRoom", 1
         );
 
         teleportRoom.GetComponent<Room>().RoomIndex =
@@ -916,9 +1106,9 @@ public override void OnNetworkDespawn()
     {
         int extraConnections = 0;
 
-        for (int x = 0; x < gridSizeX; x++)
+        for (int x = 0; x < runtimeGridX; x++)
         {
-            for (int y = 0; y < gridSizeY; y++)
+            for (int y = 0; y < runtimeGridY; y++)
             {
                 if (roomGrid[x, y] != ROOM)
                 {
@@ -927,21 +1117,21 @@ public override void OnNetworkDespawn()
 
                 // Horizontal corridor
 
-                if (x + 2 < gridSizeX &&
+                if (x + 2 < runtimeGridX &&
                     roomGrid[x + 2, y] == ROOM &&
                     roomGrid[x + 1, y] == EMPTY)
                 {
                     if (RandomRange(0f, 100f)
-                            < extraConnectionChance &&
-                        horizontalCorridorPrefab != null)
+                            < runtimeExtraChance &&
+                        ActiveHorizontalCorridor != null)
                     {
                         Vector2Int corridorIndex =
                             new Vector2Int(x + 1, y);
 
                         CreatePiece(
-                            horizontalCorridorPrefab,
+                            ActiveHorizontalCorridor,
                             corridorIndex,
-                            "Extra-Horizontal-Corridor"
+                            "Extra-Horizontal-Corridor", 2
                         );
 
                         roomGrid[x + 1, y] = CORRIDOR;
@@ -952,21 +1142,21 @@ public override void OnNetworkDespawn()
 
                 // Vertical corridor
 
-                if (y + 2 < gridSizeY &&
+                if (y + 2 < runtimeGridY &&
                     roomGrid[x, y + 2] == ROOM &&
                     roomGrid[x, y + 1] == EMPTY)
                 {
                     if (RandomRange(0f, 100f)
-                            < extraConnectionChance &&
-                        verticalCorridorPrefab != null)
+                            < runtimeExtraChance &&
+                        ActiveVerticalCorridor != null)
                     {
                         Vector2Int corridorIndex =
                             new Vector2Int(x, y + 1);
 
                         CreatePiece(
-                            verticalCorridorPrefab,
+                            ActiveVerticalCorridor,
                             corridorIndex,
-                            "Extra-Vertical-Corridor"
+                            "Extra-Vertical-Corridor", 3
                         );
 
                         roomGrid[x, y + 1] = CORRIDOR;
@@ -1042,6 +1232,9 @@ public override void OnNetworkDespawn()
         }
 
         int normalRoomCount = roomCount;
+        if (pendingQuestRooms.Count > 0)
+            Debug.LogWarning("[QuestMap] No capacity for " + pendingQuestRooms.Count +
+                " eligible quest room(s). Increase Max Rooms or available grid space.", this);
 
         GenerateTeleportationRoom();
 
@@ -1059,22 +1252,218 @@ public override void OnNetworkDespawn()
         );
 
         string json = JsonUtility.ToJson(layout);
-
-        if (System.Text.Encoding.UTF8.GetByteCount(json)
-            > 4093)
+        List<FixedString4096Bytes> chunks = new List<FixedString4096Bytes>();
+        int offset = 0;
+        while (offset < json.Length)
         {
-            Debug.LogError(
-                "Mapa przekracza limit danych sieciowych 4093 bajtow."
-            );
-
+            int length = Mathf.Min(LayoutChunkChars, json.Length - offset);
+            if (offset + length < json.Length && char.IsHighSurrogate(json[offset + length - 1]))
+                length--;
+            chunks.Add(new FixedString4096Bytes(json.Substring(offset, length)));
+            offset += length;
+        }
+        if (chunks.Count == 0 || chunks.Count > MaxLayoutChunks)
+        {
+            Debug.LogError("[RoomManager] Map exceeds supported layout size.", this);
             enabled = false;
             return;
         }
 
-        layoutJson.Value =
-            new Unity.Collections.FixedString4096Bytes(json);
+        layoutChunkCount.Value = 0;
+        layoutChunks.Clear();
+        foreach (FixedString4096Bytes chunk in chunks)
+            layoutChunks.Add(chunk);
+        layoutChunkCount.Value = chunks.Count;
 
         generationComplete = true;
+        SpawnQuestContent();
+    }
+
+    // ==========================================
+    // QUEST MAP PROFILES AND SPECIAL CONTENT
+    // ==========================================
+
+    private bool TryConfigureProfile(string profileId)
+    {
+        activeProfile = null;
+        if (!string.IsNullOrEmpty(profileId))
+        {
+            int matches = 0;
+            foreach (QuestDungeonProfile candidate in availableProfiles ?? System.Array.Empty<QuestDungeonProfile>())
+            {
+                if (candidate == null || candidate.profileId != profileId || !candidate.IsValidId) continue;
+                matches++;
+                activeProfile = candidate;
+            }
+            if (matches != 1 || !activeProfile.TryValidateGenerationOverrides(out _))
+            {
+                activeProfile = null;
+                return false;
+            }
+        }
+
+        ApplyGenerationSettings();
+        activeQuestRooms.Clear();
+        if (activeProfile == null || activeProfile.includeDefaultQuestRooms)
+            activeQuestRooms.AddRange(defaultQuestRooms ?? System.Array.Empty<QuestRoomRule>());
+        if (activeProfile != null)
+            activeQuestRooms.AddRange(activeProfile.questRooms ?? System.Array.Empty<QuestRoomRule>());
+
+        if (IsServer && layout != null)
+            layout.profileId = activeProfile != null ? activeProfile.profileId : "";
+        return true;
+    }
+
+    private GameObject ResolvePiecePrefab(MapPiece piece)
+    {
+        if (piece == null) return null;
+        switch (piece.kind)
+        {
+            case 0: return ActiveStartingRoom;
+            case 1: return ActiveTeleportationRoom;
+            case 2: return ActiveHorizontalCorridor;
+            case 3: return ActiveVerticalCorridor;
+            case 4:
+                GameObject[] ordinary = ActiveRoomPrefabs;
+                return ordinary != null && piece.variant >= 0 && piece.variant < ordinary.Length
+                    ? ordinary[piece.variant] : null;
+            case 5:
+                return piece.variant >= 0 && piece.variant < activeQuestRooms.Count
+                    ? activeQuestRooms[piece.variant]?.roomPrefab : null;
+            default: return null;
+        }
+    }
+
+    private bool IsReservedQuestRoom(GameObject prefab)
+    {
+        if (ContainsQuestRoom(defaultQuestRooms, prefab)) return true;
+        foreach (QuestDungeonProfile profile in availableProfiles ?? System.Array.Empty<QuestDungeonProfile>())
+            if (profile != null && ContainsQuestRoom(profile.questRooms, prefab)) return true;
+        return false;
+    }
+
+    private static bool ContainsQuestRoom(QuestRoomRule[] rules, GameObject prefab)
+    {
+        if (rules == null) return false;
+        foreach (QuestRoomRule rule in rules)
+            if (rule != null && rule.roomPrefab == prefab) return true;
+        return false;
+    }
+
+    private void QueueQuestRooms()
+    {
+        pendingQuestRooms.Clear();
+        if (expedition == null) return;
+
+        HashSet<string> considered = new HashSet<string>(System.StringComparer.Ordinal);
+        List<int> chosen = new List<int>();
+        for (int i = 0; i < activeQuestRooms.Count; i++)
+        {
+            QuestRoomRule rule = activeQuestRooms[i];
+            if (rule == null || !ItemDatabase.IsValidItemId(rule.contentId) ||
+                rule.roomPrefab == null || rule.roomPrefab.GetComponent<Room>() == null ||
+                rule.roomPrefab.scene.IsValid() || !rule.roomPrefab.activeSelf ||
+                float.IsNaN(rule.spawnChance) || rule.spawnChance < 0f || rule.spawnChance > 100f ||
+                rule.roomPrefab.GetComponentInChildren<NetworkObject>(true) != null ||
+                rule.roomPrefab == ActiveStartingRoom || rule.roomPrefab == ActiveTeleportationRoom ||
+                rule.requirements == null || !rule.requirements.HasConditions)
+            {
+                Debug.LogWarning("[QuestMap] Invalid special room rule at index " + i, this);
+                continue;
+            }
+
+            if (!expedition.Allows(rule.requirements, out _)) continue;
+            // Alternative rules sharing the same ID cannot roll a second time.
+            if (!considered.Add(rule.contentId)) continue;
+            if (dungeonRandom.NextDouble() * 100.0 < rule.spawnChance)
+                chosen.Add(i);
+        }
+
+        // Randomize priority if there are more eligible special rooms than slots.
+        for (int i = chosen.Count - 1; i > 0; i--)
+        {
+            int other = RandomRange(0, i + 1);
+            int temp = chosen[i];
+            chosen[i] = chosen[other];
+            chosen[other] = temp;
+        }
+        foreach (int i in chosen)
+            pendingQuestRooms.Enqueue(i);
+    }
+
+    private void SpawnQuestContent()
+    {
+        if (!IsServer || expedition == null) return;
+
+        Dictionary<string, List<QuestSpawnPoint>> groups =
+            new Dictionary<string, List<QuestSpawnPoint>>(System.StringComparer.Ordinal);
+        foreach (QuestSpawnPoint point in FindObjectsByType<QuestSpawnPoint>(FindObjectsSortMode.None))
+        {
+            if (point.gameObject.scene != gameObject.scene || !point.IsConfigured ||
+                !expedition.Allows(point.requirements, out _))
+                continue;
+
+            if (!groups.TryGetValue(point.contentId, out List<QuestSpawnPoint> group))
+            {
+                group = new List<QuestSpawnPoint>();
+                groups.Add(point.contentId, group);
+            }
+            group.Add(point);
+        }
+
+        HashSet<string> npcIds = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (QuestNpc npc in FindObjectsByType<QuestNpc>(FindObjectsSortMode.None))
+            if (npc.gameObject.scene == gameObject.scene && !string.IsNullOrEmpty(npc.npcId))
+                npcIds.Add(npc.npcId);
+
+        List<string> ids = new List<string>(groups.Keys);
+        ids.Sort(System.StringComparer.Ordinal);
+        foreach (string id in ids)
+        {
+            List<QuestSpawnPoint> group = groups[id];
+            QuestSpawnPoint point = group[RandomRange(0, group.Count)];
+            if (dungeonRandom.NextDouble() * 100.0 >= point.spawnChance) continue;
+
+            // NPC IDs must be unique in the scene even if two content IDs differ.
+            HashSet<string> newNpcIds = new HashSet<string>(System.StringComparer.Ordinal);
+            bool duplicate = false;
+            foreach (QuestNpc npc in point.prefab.GetComponentsInChildren<QuestNpc>(true))
+                if (string.IsNullOrWhiteSpace(npc.npcId) || npcIds.Contains(npc.npcId) ||
+                    !newNpcIds.Add(npc.npcId))
+                {
+                    duplicate = true;
+                    break;
+                }
+            if (duplicate)
+            {
+                Debug.LogWarning("[QuestMap] Skipping duplicate or invalid NPC ID for " + id, point);
+                continue;
+            }
+
+            NetworkObject spawned = null;
+            try
+            {
+                Transform at = point.SpawnTransform;
+                spawned = Instantiate(point.prefab, at.position, at.rotation);
+                SceneManager.MoveGameObjectToScene(spawned.gameObject, gameObject.scene);
+                spawned.Spawn(true);
+                if (!spawned.IsSpawned)
+                {
+                    Destroy(spawned.gameObject);
+                    Debug.LogWarning("[QuestMap] Could not spawn " + id + ". Check GameNetworkPrefabs.", point);
+                    continue;
+                }
+
+                npcIds.UnionWith(newNpcIds);
+                Debug.Log("[QuestMap] Spawned unique content: " + id, spawned);
+            }
+            catch (System.Exception exception)
+            {
+                if (spawned != null && !spawned.IsSpawned)
+                    Destroy(spawned.gameObject);
+                Debug.LogError("[QuestMap] Spawn failed for " + id + ": " + exception.Message, point);
+            }
+        }
     }
 
     // ==========================================
@@ -1094,40 +1483,49 @@ public override void OnNetworkDespawn()
 
     blackFillerGenerator.Clear();
 
-    if (!generateBlackRooms || roomGrid == null)
+    if (!runtimeBlackFiller || roomGrid == null)
         return;
 
     blackFillerGenerator.Generate(
         roomGrid,
-        gridSizeX,
-        gridSizeY,
+        runtimeGridX,
+        runtimeGridY,
         startingRoomIndex,
-        roomWidth,
-        roomHeight,
-        corridorWidth,
-        corridorHeight,
-        blackBorderSize
+        runtimeRoomWidth,
+        runtimeRoomHeight,
+        runtimeCorridorWidth,
+        runtimeCorridorHeight,
+        runtimeBlackBorder
     );
 }
 
     private void OnDrawGizmos()
     {
+        bool runtime = Application.isPlaying && generationStarted;
+        int runtimeGridX = runtime ? this.runtimeGridX : gridSizeX;
+        int runtimeGridY = runtime ? this.runtimeGridY : gridSizeY;
+        float runtimeRoomWidth = runtime ? this.runtimeRoomWidth : roomWidth;
+        float runtimeRoomHeight = runtime ? this.runtimeRoomHeight : roomHeight;
+        float runtimeCorridorWidth = runtime ? this.runtimeCorridorWidth : corridorWidth;
+        float runtimeCorridorHeight = runtime ? this.runtimeCorridorHeight : corridorHeight;
         Vector2Int referenceIndex = generationStarted
             ? startingRoomIndex
             : new Vector2Int(
-                gridSizeX / 2,
-                gridSizeY / 2
+                runtimeGridX / 2,
+                runtimeGridY / 2
             );
 
-        for (int x = 0; x < gridSizeX; x++)
+        for (int x = 0; x < runtimeGridX; x++)
         {
-            for (int y = 0; y < gridSizeY; y++)
+            for (int y = 0; y < runtimeGridY; y++)
             {
                 Vector2Int index =
                     new Vector2Int(x, y);
 
                 Vector3 position =
-                    GetPositionFromGridIndex(index);
+                    new Vector3((runtimeRoomWidth + runtimeCorridorWidth) / 2f *
+                        (x - runtimeGridX / 2), (runtimeRoomHeight + runtimeCorridorHeight) / 2f *
+                        (y - runtimeGridY / 2), 0f);
 
                 bool roomColumn =
                     Mathf.Abs(x - referenceIndex.x) % 2 == 0;
@@ -1136,12 +1534,12 @@ public override void OnNetworkDespawn()
                     Mathf.Abs(y - referenceIndex.y) % 2 == 0;
 
                 float width = roomColumn
-                    ? roomWidth
-                    : corridorWidth;
+                    ? runtimeRoomWidth
+                    : runtimeCorridorWidth;
 
                 float height = roomRow
-                    ? roomHeight
-                    : corridorHeight;
+                    ? runtimeRoomHeight
+                    : runtimeCorridorHeight;
 
                 if (roomColumn && roomRow)
                 {

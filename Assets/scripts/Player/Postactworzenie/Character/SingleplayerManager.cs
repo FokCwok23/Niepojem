@@ -136,6 +136,7 @@ public class SingleplayerManager : MonoBehaviour
         }
 
         manager.ConnectionApprovalCallback -= ApproveConnection;
+        manager.ConnectionApprovalCallback -= MultiplayerManager.ApproveHubConnection;
         manager.NetworkConfig.ConnectionApproval = false;
     }
 }

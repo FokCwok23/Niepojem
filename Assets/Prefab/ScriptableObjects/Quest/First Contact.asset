@@ -15,7 +15,7 @@ MonoBehaviour:
   questId: main_001
   questName: First Contact
   questType: 0
-  description: Find the missing explorer.
+  description: test
   requiredDestiny: {fileID: 0}
   minimumLevel: 1
   prerequisiteQuests: []
@@ -28,3 +28,7 @@ MonoBehaviour:
     description: Rescue the missing explorer.
   giverNpcId: 
   turnInNpcId: 
+  offerDialogue: []
+  rewards:
+    experience: 0
+    items: []

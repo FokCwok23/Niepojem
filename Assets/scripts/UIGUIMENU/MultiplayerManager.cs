@@ -26,6 +26,10 @@ public class MultiplayerManager : MonoBehaviour
             "0.0.0.0"
         );
 
+        // Reject new players before they create a PlayerObject during an expedition.
+        manager.NetworkConfig.ConnectionApproval = true;
+        manager.ConnectionApprovalCallback += ApproveHubConnection;
+
         if (manager.StartHost())
         {
             Debug.Log("Host started!");
@@ -38,6 +42,7 @@ public class MultiplayerManager : MonoBehaviour
         else
         {
             Debug.LogError("Failed to start host!");
+            SingleplayerManager.ResetConnectionApproval();
         }
     }
 
@@ -59,6 +64,8 @@ public class MultiplayerManager : MonoBehaviour
 
         transport.SetConnectionData(ip, port);
 
+        // Keep the connection configuration consistent with the multiplayer host.
+        manager.NetworkConfig.ConnectionApproval = true;
         if (manager.StartClient())
         {
             Debug.Log("Connecting to: " + ip);
@@ -67,6 +74,21 @@ public class MultiplayerManager : MonoBehaviour
         {
             Debug.LogError("Failed to start client!");
         }
+    }
+
+    internal static void ApproveHubConnection(NetworkManager.ConnectionApprovalRequest request,
+        NetworkManager.ConnectionApprovalResponse response)
+    {
+        bool localHost = request.ClientNetworkId == NetworkManager.ServerClientId;
+        bool hubOpen = SceneManager.GetActiveScene().name == "MapaHUB" &&
+            !DungeonPortal.EntryInProgress && !HubReturnPortal.ReturnInProgress;
+        bool accepted = localHost || hubOpen;
+
+        response.Approved = accepted;
+        response.CreatePlayerObject = accepted;
+        response.Pending = false;
+        if (!accepted)
+            response.Reason = "The expedition is in progress. Join after the party returns to the HUB.";
     }
 
     public void Disconnect()

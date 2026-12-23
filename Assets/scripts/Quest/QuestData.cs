@@ -2,6 +2,25 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum QuestDialogueSpeaker
+{
+    NPC = 0,
+    Player = 1
+}
+
+[Serializable]
+public class QuestOfferDialogueLine
+{
+    public QuestDialogueSpeaker speaker;
+    [TextArea(2, 8)] public string text;
+
+    [Tooltip("Optional sprite for this dialogue page, regardless of who is speaking.")]
+    public Sprite portraitOverride;
+
+    [Tooltip("If no override is assigned, retain the previous page's portrait in this conversation. Otherwise use the NPC's default portrait.")]
+    public bool keepPreviousPortrait;
+}
+
 [CreateAssetMenu(fileName = "NewQuest", menuName = "Quests/Quest")]
 public class QuestData : ScriptableObject
 {
@@ -37,12 +56,43 @@ public class QuestData : ScriptableObject
     [Tooltip("Optional NPC ID used to turn in the quest.")]
     public string turnInNpcId;
 
+    [Header("Quest Offer Dialogue")]
+    [Tooltip("Conversation shown after the NPC greeting and before the quest can be accepted.")]
+    public QuestOfferDialogueLine[] offerDialogue = new QuestOfferDialogueLine[0];
+
+    [Tooltip("Optional portrait on the Accept/Decline page. Empty = last dialogue page's portrait, or NPC default.")]
+    public Sprite offerReviewPortrait;
+
+    [Header("Quest Completion Dialogue")]
+    [Tooltip("Conversation shown before turning in a quest with complete objectives.")]
+    public QuestOfferDialogueLine[] completionDialogue = new QuestOfferDialogueLine[0];
+
+    [Header("Custom Quest Button Texts (Optional)")]
+    [Tooltip("Empty = use the global Canvas text. Token: {quest}.")]
+    public string offerButtonText;
+    [Tooltip("Empty = use the global Canvas text. Token: {quest}.")]
+    public string acceptButtonText;
+    [Tooltip("Empty = use the global Canvas text. Token: {quest}.")]
+    public string declineButtonText;
+    [Tooltip("Empty = use the global Canvas text. Token: {quest}.")]
+    public string turnInButtonText;
+    [Tooltip("Empty = use the global Canvas text. Token: {quest}.")]
+    public string completeButtonText;
+
+    [Header("Rewards")]
+    public QuestRewardData rewards = new QuestRewardData();
+
+    [Header("Quest Board")]
+    [Tooltip("If enabled, a completed Board quest can be accepted again.")]
+    public bool repeatableBoardQuest = true;
+
     public bool IsSharedHubQuest => questType == QuestType.Hub;
-    public bool IsRepeatable => questType == QuestType.Board;
+    public bool IsRepeatable => questType == QuestType.Board && repeatableBoardQuest;
 
     public bool IsValid(out string error)
     {
-        if (string.IsNullOrWhiteSpace(questId) || questId != questId.Trim())
+        if (string.IsNullOrWhiteSpace(questId) || questId != questId.Trim() ||
+            System.Text.Encoding.UTF8.GetByteCount(questId) > 125)
         {
             error = "Missing or invalid quest ID.";
             return false;
@@ -81,6 +131,21 @@ public class QuestData : ScriptableObject
             return false;
         }
 
+        if ((!string.IsNullOrEmpty(giverNpcId) &&
+             (giverNpcId != giverNpcId.Trim() || System.Text.Encoding.UTF8.GetByteCount(giverNpcId) > 125)) ||
+            (!string.IsNullOrEmpty(turnInNpcId) &&
+             (turnInNpcId != turnInNpcId.Trim() || System.Text.Encoding.UTF8.GetByteCount(turnInNpcId) > 125)))
+        {
+            error = "Invalid NPC ID.";
+            return false;
+        }
+
+        if (rewards != null && (!rewards.IsValid() || (IsSharedHubQuest && rewards.HasRewards)))
+        {
+            error = "Invalid rewards. HUB quests use shared unlocks, not personal rewards.";
+            return false;
+        }
+
         if (objectives == null || objectives.Length == 0)
         {
             error = "Quest requires at least one objective.";
@@ -88,12 +153,27 @@ public class QuestData : ScriptableObject
         }
 
         HashSet<string> objectiveIds = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> oneShotTargets = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (QuestObjectiveData objective in objectives)
         {
             if (objective == null || !objective.IsValid())
             {
                 error = "Missing or invalid objective.";
+                return false;
+            }
+
+            if (objective.objectiveType == QuestObjectiveType.DeliverItem &&
+                !ItemDatabase.IsValidItemId(objective.GetDeliveryNpcId(this)))
+            {
+                error = "Delivery objective needs a receiving NPC ID: " + objective.objectiveId;
+                return false;
+            }
+
+            if (objective.IsOneShotWorldObjective &&
+                !oneShotTargets.Add((int)objective.objectiveType + ":" + objective.TargetId))
+            {
+                error = "Duplicate one-time world objective target: " + objective.TargetId;
                 return false;
             }
 

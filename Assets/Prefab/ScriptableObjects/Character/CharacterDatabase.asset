@@ -18,7 +18,8 @@ MonoBehaviour:
     dexterity: 5
     intelligence: 5
     vitality: 5
-    luck: 5
+    precision: 5
+    faith: 5
   maxLevel: 100
   statPointsPerLevel: 3
   races:
@@ -54,3 +55,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a2ef28ad6d16ee64f9d314788119c7c0, type: 2}
   - {fileID: 11400000, guid: c2eea26d3f1bce7458da3831c6f7537d, type: 2}
   - {fileID: 11400000, guid: 0db8eb5f03d75d14287eb3479cc9433d, type: 2}
+  destinies:
+  - {fileID: 11400000, guid: 398725e7e9dce6441802410e0ea439ee, type: 2}
+  - {fileID: 11400000, guid: b59c0987d42453341a1df027b3bb7506, type: 2}

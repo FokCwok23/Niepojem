@@ -808,6 +808,14 @@ PrefabInstance:
       propertyPath: 'roomPrefabs.Array.data[2]'
       value: 
       objectReference: {fileID: 5927396610951683096, guid: c03cc9b29564f034094d3e6c5b392df8, type: 3}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: availableProfiles.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5603296846715666004, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
+      propertyPath: 'availableProfiles.Array.data[0]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 2d5b0ad778809ff49b355264e5239d61, type: 2}
     - target: {fileID: 6197294345033554775, guid: ca65b45d2945408479f963d018ce5b49, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.68327516
@@ -1926,6 +1934,9 @@ MonoBehaviour:
   ring1Position: {x: 168, y: 0}
   ring2Position: {x: 252, y: 0}
   weaponPosition: {x: -252, y: 0}
+  pickaxePosition: {x: -80, y: -250}
+  axePosition: {x: 0, y: -250}
+  sicklePosition: {x: 80, y: -250}
 --- !u!95 &574950361
 Animator:
   serializedVersion: 7
@@ -2493,7 +2504,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 405857417520816278, guid: 644793bf113927d4e889d5c16f03ed72, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: -323
       objectReference: {fileID: 0}
     - target: {fileID: 939947656469130205, guid: 644793bf113927d4e889d5c16f03ed72, type: 3}
       propertyPath: m_AnchorMax.y
@@ -2609,7 +2620,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6081063764790904923, guid: 644793bf113927d4e889d5c16f03ed72, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: -323
       objectReference: {fileID: 0}
     - target: {fileID: 6350567902018243928, guid: 644793bf113927d4e889d5c16f03ed72, type: 3}
       propertyPath: m_AnchorMax.y
@@ -2617,7 +2628,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6350567902018243928, guid: 644793bf113927d4e889d5c16f03ed72, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: -323
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

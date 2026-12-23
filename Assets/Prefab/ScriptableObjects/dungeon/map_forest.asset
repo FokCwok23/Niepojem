@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b695b222c0ec9c147947bebc9d91e1d6, type: 3}
+  m_Name: map_forest
+  m_EditorClassIdentifier: 
+  profileId: map_forest
+  mapName: map_forest
+  description: map_forest
+  mapPreview: {fileID: 7615445153462884579, guid: cb1e8fc5968451248bdcfdbacb1471f2, type: 3}
+  entryRequirements:
+    match: 0
+    conditions: []
+  roomVariants:
+  - {fileID: 5927396610951683096, guid: deabc8d2bb089b7408852e8ff3d497e6, type: 3}
+  - {fileID: 5927396610951683096, guid: c03cc9b29564f034094d3e6c5b392df8, type: 3}
+  - {fileID: 5927396610951683096, guid: 065dc5340ca39ae41b38ecd9d3409b38, type: 3}
+  - {fileID: 5927396610951683096, guid: dd629133550d67c44a575910ce16287b, type: 3}
+  - {fileID: 5927396610951683096, guid: 7ac4abc02e8ccb547bed0669a2581d61, type: 3}
+  - {fileID: 5927396610951683096, guid: d2995b1040f49334898adbc9d75cae81, type: 3}
+  - {fileID: 8274019759836045135, guid: d1b8190c7c3ba5d4892a175570c0b7b6, type: 3}
+  questRooms: []
+  includeDefaultQuestRooms: 1
+  startingRoomPrefab: {fileID: 5927396610951683096, guid: deabc8d2bb089b7408852e8ff3d497e6, type: 3}
+  teleportationRoomPrefab: {fileID: 5927396610951683096, guid: b67882f905b36f4479b5b4470137bac0, type: 3}
+  horizontalCorridorPrefab: {fileID: 5927396610951683096, guid: d2995b1040f49334898adbc9d75cae81, type: 3}
+  verticalCorridorPrefab: {fileID: 5927396610951683096, guid: 7ac4abc02e8ccb547bed0669a2581d61, type: 3}
+  overrideGenerationSettings: 0
+  minRooms: 5
+  maxRooms: 7
+  maxRoomDistanceFromStart: 4
+  gridSizeX: 10
+  gridSizeY: 10
+  extraConnectionChance: 35
+  roomWidth: 60.8
+  roomHeight: 28.8
+  corridorWidth: 16
+  corridorHeight: 16
+  generateBlackRooms: 1
+  blackBorderSize: 4

@@ -1,0 +1,109 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9dd6eeb742431d4e8de60b0afa3680b, type: 3}
+  m_Name: Meeting the guide
+  m_EditorClassIdentifier: 
+  questId: main_002
+  questName: Meeting the Guide
+  questType: 0
+  description: pogadaj
+  requiredDestiny: {fileID: 0}
+  minimumLevel: 1
+  prerequisiteQuests: []
+  sequentialObjectives: 1
+  objectives:
+  - objectiveId: talk_guide
+    objectiveType: 0
+    targetId: npc_test_guide2
+    requiredAmount: 1
+    description: pogadaj z ziomkiem obok
+    deliveryItem: {fileID: 0}
+    deliveryNpcId: 
+    objectiveDialogue:
+    - speaker: 0
+      text: NPC 1 dialog objective
+      portraitOverride: {fileID: -2034778970, guid: baf3c50c418707641a77a1168009f4ca, type: 3}
+      keepPreviousPortrait: 0
+    - speaker: 0
+      text: NPC 2 dialog objective
+      portraitOverride: {fileID: 0}
+      keepPreviousPortrait: 1
+    - speaker: 0
+      text: NPC 3 dialog objective
+      portraitOverride: {fileID: 1601364334, guid: 9fe1cb94534420c429c556b1bff1b85f, type: 3}
+      keepPreviousPortrait: 0
+    - speaker: 1
+      text: player 1 dialog objective
+      portraitOverride: {fileID: 0}
+      keepPreviousPortrait: 0
+    - speaker: 0
+      text: NPC 4dialog objective
+      portraitOverride: {fileID: 0}
+      keepPreviousPortrait: 0
+    menuButtonText: 
+    finishButtonText: '[QUEST] end dialogue'
+  - objectiveId: give_guide
+    objectiveType: 6
+    targetId: npc_test_guide2
+    requiredAmount: 3
+    description: daj mu
+    deliveryItem: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
+    deliveryNpcId: npc_test_guide2
+    objectiveDialogue:
+    - speaker: 0
+      text: NPC 1 dialog objective 222
+      portraitOverride: {fileID: 0}
+      keepPreviousPortrait: 0
+    menuButtonText: 
+    finishButtonText: '[QUEST] end dialogue'
+  giverNpcId: npc_test_guide
+  turnInNpcId: npc_test_guide
+  offerDialogue:
+  - speaker: 0
+    text: NPC 1 dialog
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  - speaker: 1
+    text: Player 1 dialog
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  - speaker: 0
+    text: NPC 2 dialog
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  offerReviewPortrait: {fileID: 0}
+  completionDialogue:
+  - speaker: 0
+    text: NPC 1 dialog completion
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  - speaker: 0
+    text: NPC 2 dialog completion
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  - speaker: 1
+    text: player 1 dialog completion
+    portraitOverride: {fileID: 0}
+    keepPreviousPortrait: 0
+  offerButtonText: 
+  acceptButtonText: 
+  declineButtonText: 
+  turnInButtonText: 
+  completeButtonText: 
+  rewards:
+    experience: 100
+    items:
+    - item: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
+      amount: 2
+    randomRolls: 1
+    allowRepeatedEntries: 0
+    randomPool: []

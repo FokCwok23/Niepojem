@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
+using Unity.Collections;
 using UnityEngine.InputSystem;
 using TMPro;
 #if UNITY_EDITOR
@@ -39,11 +40,27 @@ public class PortalReadySystem : NetworkBehaviour
         NetworkVariableWritePermission.Server
     );
 
+    private readonly NetworkVariable<FixedString512Bytes> questBlockReason =
+        new NetworkVariable<FixedString512Bytes>(default,
+            NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    public void SetQuestBlockReason(string reason)
+    {
+        if (!IsServer || !IsSpawned) return;
+        string message = reason ?? "";
+        if (System.Text.Encoding.UTF8.GetByteCount(message) > 509)
+            message = "Quest requirements are not met.";
+        questBlockReason.Value = new FixedString512Bytes(message);
+        RefreshUI();
+    }
+
     // ==============================
     // SERVER STATE
     // ==============================
 
-    private readonly HashSet<ulong> readyPlayers = new();
+    private NetworkList<ulong> readyPlayers;
+    private DungeonPortal dungeonPortal;
+    private float nextMapTextRefresh;
     private readonly List<ulong> invalidPlayers = new();
 
     public event System.Action AllPlayersReady;
@@ -52,11 +69,24 @@ public class PortalReadySystem : NetworkBehaviour
     // NETWORK LIFECYCLE
     // ==============================
 
+    private void Awake()
+    {
+        readyPlayers = new NetworkList<ulong>(null,
+            NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        dungeonPortal = GetComponent<DungeonPortal>();
+    }
+
+    public string QuestBlockReason => questBlockReason.Value.ToString();
+
+    public bool IsLocalReady => IsSpawned && NetworkManager.Singleton != null &&
+        readyPlayers != null && readyPlayers.Contains(NetworkManager.Singleton.LocalClientId);
+
     public override void OnNetworkSpawn()
     {
         ReadyCount.OnValueChanged += OnCountChanged;
         RequiredCount.OnValueChanged += OnCountChanged;
         IsLocked.OnValueChanged += OnLockChanged;
+        questBlockReason.OnValueChanged += OnQuestBlockChanged;
 
         if (IsServer)
         {
@@ -64,6 +94,7 @@ public class PortalReadySystem : NetworkBehaviour
 
             ReadyCount.Value = 0;
             IsLocked.Value = false;
+            questBlockReason.Value = default;
 
             RefreshRequiredCount();
         }
@@ -76,8 +107,8 @@ public class PortalReadySystem : NetworkBehaviour
         ReadyCount.OnValueChanged -= OnCountChanged;
         RequiredCount.OnValueChanged -= OnCountChanged;
         IsLocked.OnValueChanged -= OnLockChanged;
+        questBlockReason.OnValueChanged -= OnQuestBlockChanged;
 
-        readyPlayers.Clear();
         invalidPlayers.Clear();
 
         base.OnNetworkDespawn();
@@ -93,7 +124,15 @@ public class PortalReadySystem : NetworkBehaviour
             return;
 
         if (IsClient)
+        {
             HandleLocalInput();
+            if (dungeonPortal != null && dungeonPortal.UsesMapSelection &&
+                Time.unscaledTime >= nextMapTextRefresh)
+            {
+                nextMapTextRefresh = Time.unscaledTime + 0.2f;
+                RefreshUI();
+            }
+        }
 
         if (IsServer && !IsLocked.Value)
             UpdateServerReadyState();
@@ -105,78 +144,100 @@ public class PortalReadySystem : NetworkBehaviour
 
     private void HandleLocalInput()
     {
-        if (IsLocked.Value)
+        if (IsLocked.Value || PauseMenu.IsPaused || Keyboard.current == null ||
+            !Keyboard.current.wKey.wasPressedThisFrame ||
+            Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed ||
+            DungeonMapSelectionUI.IsOpen || !CanInteractLocally())
             return;
 
-        if (Keyboard.current == null)
+        if (dungeonPortal != null && dungeonPortal.UsesMapSelection)
+        {
+            // The station owns this input if its range overlaps the portal.
+            if (dungeonPortal.CanSelectMapLocally()) return;
+
+            string id = dungeonPortal.SelectedMapId;
+            int index = dungeonPortal.FindMap(id);
+            if (!IsLocalReady && (index < 0 ||
+                !string.IsNullOrEmpty(dungeonPortal.GetMapBlockReason(index))))
+                return;
+
+            RequestMapReady(!IsLocalReady, id, dungeonPortal.SelectionRevision);
             return;
-
-        if (!Keyboard.current.wKey.wasPressedThisFrame)
-            return;
-
-        var manager = NetworkManager.Singleton;
-
-        if (manager == null)
-            return;
-
-        NetworkObject player =
-            manager.LocalClient?.PlayerObject;
-
-        if (player == null)
-            return;
-
-        PlayerStats stats =
-            player.GetComponent<PlayerStats>();
-
-        if (stats == null ||
-            !stats.IsInitialized.Value ||
-            !stats.IsAlive)
-            return;
-
-        if (!IsPlayerInRange(player))
-            return;
+        }
 
         ToggleReadyRpc();
+    }
+
+    public bool CanInteractLocally()
+    {
+        if (!IsSpawned || !IsClient || NetworkManager.Singleton == null)
+            return false;
+        NetworkObject player = NetworkManager.Singleton.LocalClient?.PlayerObject;
+        if (player == null || !player.IsSpawned) return false;
+        PlayerStats stats = player.GetComponent<PlayerStats>();
+        return stats != null && stats.IsInitialized.Value && stats.IsAlive && IsPlayerInRange(player);
+    }
+
+    internal bool CanClientInteract(ulong clientId)
+    {
+        return IsServer && IsSpawned && IsValidParticipant(clientId);
+    }
+
+    private void RequestMapReady(bool desired, string displayedMapId, uint displayedRevision)
+    {
+        if (dungeonPortal == null || !dungeonPortal.UsesMapSelection ||
+            IsLocked.Value || !CanInteractLocally())
+            return;
+        if (desired && !ItemDatabase.IsValidItemId(displayedMapId)) return;
+        SetMapReadyRpc(new FixedString128Bytes(displayedMapId ?? ""), displayedRevision, desired);
     }
 
     // ==============================
     // SERVER INTERACTION
     // ==============================
 
-    [Rpc(
-        SendTo.Server,
-        InvokePermission = RpcInvokePermission.Everyone
-    )]
-    private void ToggleReadyRpc(
-        RpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetMapReadyRpc(FixedString128Bytes expectedMapId, uint expectedSelectionRevision, bool desired, RpcParams rpc = default)
     {
-        if (!IsServer ||
-            !IsSpawned ||
-            IsLocked.Value)
+        if (!IsServer || !IsSpawned || IsLocked.Value || dungeonPortal == null ||
+            !dungeonPortal.UsesMapSelection)
             return;
 
-        ulong clientId =
-            rpcParams.Receive.SenderClientId;
+        ulong clientId = rpc.Receive.SenderClientId;
+        if (!IsValidParticipant(clientId)) return;
 
-        if (!IsValidParticipant(clientId))
-            return;
-
-        if (readyPlayers.Contains(clientId))
+        // A delayed confirmation for a previous map must never ready a player for a new one.
+        if (desired && (expectedSelectionRevision != dungeonPortal.SelectionRevision ||
+            expectedMapId.ToString() != dungeonPortal.SelectedMapId ||
+            !dungeonPortal.CanReadyForSelectedMap(out _)))
         {
-            readyPlayers.Remove(clientId);
-
-            Debug.Log(
-                $"[Portal] Player {clientId} is not ready."
-            );
+            SetQuestBlockReason("Map selection or requirements changed. Confirm again.");
+            return;
         }
-        else
-        {
+
+        SetReady(clientId, desired);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ToggleReadyRpc(RpcParams rpcParams = default)
+    {
+        if (!IsServer || !IsSpawned || IsLocked.Value ||
+            (dungeonPortal != null && dungeonPortal.UsesMapSelection))
+            return;
+
+        ulong clientId = rpcParams.Receive.SenderClientId;
+        if (!IsValidParticipant(clientId)) return;
+        SetReady(clientId, !readyPlayers.Contains(clientId));
+    }
+
+    private void SetReady(ulong clientId, bool desired)
+    {
+        SetQuestBlockReason("");
+        bool existing = readyPlayers.Contains(clientId);
+        if (desired && !existing)
             readyPlayers.Add(clientId);
-
-            Debug.Log(
-                $"[Portal] Player {clientId} is ready."
-            );
-        }
+        else if (!desired && existing)
+            readyPlayers.Remove(clientId);
 
         UpdateServerReadyState();
     }
@@ -375,6 +436,11 @@ public class PortalReadySystem : NetworkBehaviour
         RefreshUI();
     }
 
+    private void OnQuestBlockChanged(FixedString512Bytes previous, FixedString512Bytes current)
+    {
+        RefreshUI();
+    }
+
     // ==============================
     // UI REFRESH
     // ==============================
@@ -391,8 +457,35 @@ public class PortalReadySystem : NetworkBehaviour
             return;
         }
 
-        readyText.text =
-            $"Ready: {ReadyCount.Value}/{RequiredCount.Value}";
+        string prefix = "";
+        if (dungeonPortal != null && dungeonPortal.UsesMapSelection)
+        {
+            int index = dungeonPortal.FindMap(dungeonPortal.SelectedMapId);
+            if (index < 0)
+            {
+                readyText.text = "Choose a map at the Expedition Station";
+                readyText.color = Color.yellow;
+                return;
+            }
+
+            string reason = dungeonPortal.GetMapBlockReason(index);
+            if (!string.IsNullOrEmpty(reason))
+            {
+                readyText.text = reason;
+                readyText.color = Color.red;
+                return;
+            }
+
+            prefix = dungeonPortal.GetMap(index).DisplayName +
+                (IsLocalReady ? "\nW - Cancel ready\n" : "\nW - Ready\n");
+        }
+        readyText.text = prefix + $"Ready: {ReadyCount.Value}/{RequiredCount.Value}";
+        if (questBlockReason.Value.Length > 0)
+        {
+            readyText.text += "\n" + questBlockReason.Value.ToString();
+            readyText.color = Color.red;
+            return;
+        }
 
         if (RequiredCount.Value > 0 &&
             ReadyCount.Value == RequiredCount.Value)

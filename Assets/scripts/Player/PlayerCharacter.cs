@@ -145,6 +145,8 @@ public partial class PlayerCharacter : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         ResetQuestSync();
+        if (IsServer)
+            QuestRewardRevision.Value = 0;
         ResetCharacterTransfer();
         ResetTransitionSave();
 
@@ -1216,6 +1218,9 @@ if (!equipment.LoadServerEquipment(
 
     private CharacterData GetLocalLivingCharacter()
     {
+        if (!CanCaptureQuestRewards())
+            return null;
+
         if (!IsSpawned ||
             !IsOwner ||
             !playerStats.IsInitialized.Value ||

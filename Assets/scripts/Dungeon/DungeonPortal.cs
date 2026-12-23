@@ -6,10 +6,16 @@ using Unity.Collections;
 
 [RequireComponent(typeof(NetworkObject))]
 [RequireComponent(typeof(PortalReadySystem))]
-public class DungeonPortal : NetworkBehaviour
+public partial class DungeonPortal : NetworkBehaviour
 {
     [Header("Scene Settings")]
     [SerializeField] private string dungeonScene = "MapaTEST";
+
+    [Header("Quest Map")]
+    [Tooltip("Optional profile registered in the destination RoomManager. Uses the same gameplay scene.")]
+    [SerializeField] private QuestDungeonProfile questProfile;
+    [Tooltip("Additional requirements for this portal. Empty = no additional gate.")]
+    [SerializeField] private QuestContentRules entryRequirements = new QuestContentRules();
 
     [Header("Synchronization Settings")]
     [SerializeField, Min(1f)]
@@ -21,6 +27,7 @@ public class DungeonPortal : NetworkBehaviour
     public static bool EntryInProgress { get; private set; }
 
     private PortalReadySystem readySystem;
+    private QuestExpeditionSnapshot entryQuestSnapshot;
 
     private enum EntryPhase
     {
@@ -61,6 +68,7 @@ public class DungeonPortal : NetworkBehaviour
     private void Awake()
     {
         readySystem = GetComponent<PortalReadySystem>();
+        InitializeMapSelection();
     }
 
     public override void OnNetworkSpawn()
@@ -70,6 +78,8 @@ public class DungeonPortal : NetworkBehaviour
         ownsTransition = false;
         inventoriesLocked = false;
         localSavePending = false;
+        entryQuestSnapshot = null;
+        SpawnMapSelection();
 
         if (IsServer)
         {
@@ -190,6 +200,15 @@ public class DungeonPortal : NetworkBehaviour
             return;
         }
 
+        // Perform the quest gate BEFORE locking inventories or marking
+        // character saves as in-dungeon.
+        if (!TryPrepareQuestEntry(out string questReason))
+        {
+            AbortEntry(questReason);
+            readySystem.SetQuestBlockReason(questReason);
+            return;
+        }
+
         if (!InventoryTransitionManager.LockParty(participants))
         {
             AbortEntry("Failed to lock inventories.");
@@ -212,6 +231,39 @@ public class DungeonPortal : NetworkBehaviour
         );
     }
 
+    private bool TryPrepareQuestEntry(out string reason)
+    {
+        entryQuestSnapshot = null;
+        entrySelectedProfile = null;
+        entryResolvedScene = null;
+        if (!TryResolveDungeonScene(out string resolvedScene, out reason))
+            return false;
+
+        QuestDungeonProfile profile = questProfile;
+        if (UsesMapSelection)
+        {
+            int index = FindMap(SelectedMapId);
+            if (index < 0 || mapChoices.Length > MaxMapChoices)
+            {
+                reason = "Host must select a valid map.";
+                return false;
+            }
+            profile = GetMap(index);
+        }
+
+        bool gated = profile != null ||
+            (entryRequirements != null && entryRequirements.HasConditions);
+        if (!TryGetMapSnapshot(gated, out QuestExpeditionSnapshot snapshot, out reason) ||
+            !EvaluateMap(profile, snapshot, out reason))
+            return false;
+
+        // Freeze both the roster AND selected profile at departure.
+        entryQuestSnapshot = snapshot;
+        entrySelectedProfile = profile;
+        entryResolvedScene = resolvedScene;
+        return true;
+    }
+
     // ==============================
     // UPDATE
     // ==============================
@@ -223,6 +275,7 @@ public class DungeonPortal : NetworkBehaviour
 
         if (IsServer)
         {
+            RefreshMapAvailability();
             UpdateServerTransition();
         }
 
@@ -741,19 +794,25 @@ public class DungeonPortal : NetworkBehaviour
 
         phase = EntryPhase.Loading;
 
+        if (entryQuestSnapshot != null && QuestManager.Instance != null)
+            QuestManager.Instance.PrepareExpedition(entryResolvedScene,
+                entrySelectedProfile != null ? entrySelectedProfile.profileId : "", entryQuestSnapshot);
+
         var status = manager.SceneManager.LoadScene(
-            dungeonScene,
+            entryResolvedScene,
             LoadSceneMode.Single
         );
 
         if (status != SceneEventProgressStatus.Started)
         {
+            if (QuestManager.Instance != null)
+                QuestManager.Instance.ClearPreparedExpedition();
             AbortEntry("Scene loading failed: " + status);
             return;
         }
 
         Debug.Log(
-            $"[DungeonPortal] Loading {dungeonScene}."
+            $"[DungeonPortal] Loading {entryResolvedScene}."
         );
     }
 
@@ -770,6 +829,7 @@ public class DungeonPortal : NetworkBehaviour
             phase == EntryPhase.Saving ||
             phase == EntryPhase.Loading;
 
+        entryQuestSnapshot = null;
         Debug.LogWarning(
             "[DungeonPortal] Entry aborted: " + reason
         );
