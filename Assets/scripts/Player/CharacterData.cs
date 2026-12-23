@@ -40,6 +40,11 @@ public class CharacterData
     public string firstRuneId;
     public string secondRuneId;
     public string originId;
+    public string destinyId = "";
+
+    // Personal Main Story, Destiny and Board quest progress.
+    // HUB quests live exclusively in the host HUB save.
+    public QuestProgressData questProgress = new QuestProgressData();
 
     // Allocated stat points
 

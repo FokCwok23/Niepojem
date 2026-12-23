@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 [RequireComponent(typeof(InventorySaveProtection))]
 [RequireComponent(typeof(InventorySynchronization))]
 [RequireComponent(typeof(InventoryTransitionLock))]
-public class PlayerCharacter : NetworkBehaviour
+public partial class PlayerCharacter : NetworkBehaviour
 {
     [Header("Database")]
     [SerializeField] private CharacterDatabase database;
@@ -33,6 +33,7 @@ public class PlayerCharacter : NetworkBehaviour
 
     public NetworkVariable<FixedString64Bytes> RaceId = new();
     public NetworkVariable<FixedString64Bytes> OriginId = new();
+    public NetworkVariable<FixedString64Bytes> DestinyId = new();
     public NetworkVariable<FixedString64Bytes> FirstRuneId = new();
     public NetworkVariable<FixedString64Bytes> SecondRuneId = new();
     public NetworkVariable<FixedString128Bytes> ClassName = new();
@@ -143,6 +144,7 @@ public class PlayerCharacter : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        ResetQuestSync();
         ResetCharacterTransfer();
         ResetTransitionSave();
 
@@ -325,6 +327,7 @@ bool inventoryChanged =
     ) || equipmentChanged;
 
         bool changed =
+            questProgressDirty ||
             inventoryChanged ||
             !character.hasSavedResources ||
 
@@ -391,6 +394,9 @@ bool inventoryChanged =
     public override void OnNetworkDespawn()
     {
         RaceId.OnValueChanged -= OnRaceIdChanged;
+        if (IsServer && QuestManager.Instance != null)
+            QuestManager.Instance.UnregisterPlayer(this);
+        ResetQuestSync();
         HandleDownedExit();
         if (playerStats != null)
         {
@@ -839,6 +845,18 @@ bool inventoryChanged =
         if (!database.ValidateCharacter(character))
             return false;
 
+        QuestManager questManager = QuestManager.Instance;
+        if (questManager == null)
+        {
+            Debug.LogError("[PlayerCharacter] Missing QuestManager on NetworkManager!");
+            return false;
+        }
+        if (!questManager.ValidateJoiningCharacter(character, out string questError))
+        {
+            Debug.LogError("[PlayerCharacter] Invalid quest progress: " + questError);
+            return false;
+        }
+
         if (!Guid.TryParse(
             character.characterId, out _))
             return false;
@@ -856,6 +874,8 @@ bool inventoryChanged =
             !FitsFixedString(character.characterName, 125) ||
             !FitsFixedString(character.raceId, 61) ||
             !FitsFixedString(character.originId, 61) ||
+            (!string.IsNullOrEmpty(character.destinyId) &&
+                !FitsFixedString(character.destinyId, 61)) ||
             !FitsFixedString(character.firstRuneId, 61) ||
             !FitsFixedString(character.secondRuneId, 61) ||
             !FitsFixedString(className, 125))
@@ -972,6 +992,7 @@ if (!equipment.LoadServerEquipment(
 
         RaceId.Value = character.raceId;
         OriginId.Value = character.originId;
+        DestinyId.Value = character.destinyId ?? string.Empty;
 
         FirstRuneId.Value = character.firstRuneId;
         SecondRuneId.Value = character.secondRuneId;
@@ -995,6 +1016,8 @@ if (!equipment.LoadServerEquipment(
             stats,
             character
         );
+
+        questManager.RegisterPlayer(this);
 
         Debug.Log(
             $"[PlayerCharacter] Loaded: {CharacterName.Value} " +
@@ -1565,6 +1588,13 @@ character.equipmentSave =
 
         character.gold =
             savedCharacter.gold;
+
+        character.destinyId =
+            savedCharacter.destinyId;
+
+        character.questProgress =
+            savedCharacter.questProgress;
+        questProgressDirty = false;
 
         character.saveVersion =
             savedCharacter.saveVersion;

@@ -20,6 +20,10 @@ public class CharacterCreator : MonoBehaviour
     [SerializeField] private TMP_Dropdown firstRuneDropdown;
     [SerializeField] private TMP_Dropdown secondRuneDropdown;
 
+    [Header("Destiny")]
+    [SerializeField] private TMP_Dropdown destinyDropdown;
+    [SerializeField] private TMP_Text destinyDescription;
+
     [Header("Descriptions")]
     [SerializeField] private TMP_Text classText;
     [SerializeField] private TMP_Text raceDescription;
@@ -45,6 +49,8 @@ public class CharacterCreator : MonoBehaviour
     private List<RaceData> races;
     private List<OriginData> origins;
     private List<RuneData> runes;
+    private List<DestinyData> destinies;
+    private const string DestinyPlaceholder = "Select Destiny";
 
     private List<RuneData> availableSecondRunes =
         new List<RuneData>();
@@ -60,6 +66,15 @@ public class CharacterCreator : MonoBehaviour
     {
         if (initialized)
             return;
+
+        if (createButton != null)
+            createButton.interactable = false;
+
+        if (destinyDropdown == null || destinyDescription == null)
+        {
+            Debug.LogError("[CharacterCreator] Missing Destiny UI references!", this);
+            return;
+        }
 
         if (database == null)
         {
@@ -86,6 +101,20 @@ public class CharacterCreator : MonoBehaviour
             .ToList()
             ?? new List<RuneData>();
 
+        destinies = database.destinies?
+            .Where(x => x != null &&
+                database.GetDestiny(x.destinyId) == x)
+            .ToList()
+            ?? new List<DestinyData>();
+
+        if (destinies.Count == 0)
+        {
+            Debug.LogError("[CharacterCreator] No valid Destinies in CharacterDatabase!", this);
+            if (errorText != null)
+                errorText.text = "No Destinies available.";
+            return;
+        }
+
         if (races.Count == 0 ||
             origins.Count == 0 ||
             runes.Count < 2)
@@ -107,6 +136,12 @@ public class CharacterCreator : MonoBehaviour
 
         originDropdown.AddOptions(
             origins.Select(x => x.originName).ToList()
+        );
+
+        PopulateDestinyDropdown();
+
+        destinyDropdown.onValueChanged.AddListener(
+            _ => RefreshPreview()
         );
 
         // FIRST RUNE - NAME AND ICON
@@ -148,6 +183,41 @@ public class CharacterCreator : MonoBehaviour
 
         UpdateSecondRuneDropdown();
         RefreshPreview();
+    }
+
+    // DESTINY
+
+    private void PopulateDestinyDropdown()
+    {
+        destinyDropdown.ClearOptions();
+
+        List<TMP_Dropdown.OptionData> options =
+            new List<TMP_Dropdown.OptionData>();
+
+        options.Add(new TMP_Dropdown.OptionData(
+            DestinyPlaceholder, null, Color.white));
+
+        foreach (DestinyData destiny in destinies)
+        {
+            options.Add(new TMP_Dropdown.OptionData(
+                destiny.destinyName,
+                destiny.icon,
+                destiny.destinyColor));
+        }
+
+        destinyDropdown.AddOptions(options);
+        destinyDropdown.SetValueWithoutNotify(0);
+        destinyDropdown.RefreshShownValue();
+    }
+
+    private DestinyData GetSelectedDestiny()
+    {
+        int index = destinyDropdown.value - 1;
+
+        if (index < 0 || index >= destinies.Count)
+            return null;
+
+        return destinies[index];
     }
 
     // RUNE DROPDOWN ICONS
@@ -244,6 +314,10 @@ public class CharacterCreator : MonoBehaviour
                 secondRuneDropdown.value
             ].runeId;
 
+        DestinyData destiny = GetSelectedDestiny();
+        character.destinyId =
+            destiny != null ? destiny.destinyId : "";
+
         return character;
     }
 
@@ -267,6 +341,15 @@ public class CharacterCreator : MonoBehaviour
 
         RuneData secondRune =
             database.GetRune(character.secondRuneId);
+
+        DestinyData destiny =
+            database.GetDestiny(character.destinyId);
+
+        destinyDescription.text = destiny != null
+            ? destiny.description
+            : "Choose your personal story path.";
+
+        destinyDropdown.RefreshShownValue();
 
         classText.text =
             database.GetClassName(character);
@@ -368,6 +451,7 @@ public class CharacterCreator : MonoBehaviour
 
         createButton.interactable =
             validName &&
+            database.HasValidDestiny(character) &&
             database.ValidateCharacter(character);
 
         errorText.text = "";
@@ -466,6 +550,12 @@ public class CharacterCreator : MonoBehaviour
             return;
         }
 
+        if (!database.HasValidDestiny(character))
+        {
+            errorText.text = "You must select a Destiny!";
+            return;
+        }
+
         if (!database.ValidateCharacter(character))
         {
             errorText.text =
@@ -507,6 +597,8 @@ public class CharacterCreator : MonoBehaviour
         menuController.OpenCharacterCreation();
 
         nameInput.SetTextWithoutNotify("");
+        destinyDropdown.SetValueWithoutNotify(0);
+        destinyDropdown.RefreshShownValue();
 
         raceDropdown.SetValueWithoutNotify(0);
         originDropdown.SetValueWithoutNotify(0);

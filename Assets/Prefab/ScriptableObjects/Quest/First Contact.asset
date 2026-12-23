@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9dd6eeb742431d4e8de60b0afa3680b, type: 3}
+  m_Name: First Contact
+  m_EditorClassIdentifier: 
+  questId: main_001
+  questName: First Contact
+  questType: 0
+  description: Find the missing explorer.
+  requiredDestiny: {fileID: 0}
+  minimumLevel: 1
+  prerequisiteQuests: []
+  sequentialObjectives: 1
+  objectives:
+  - objectiveId: rescue_explorer
+    objectiveType: 4
+    targetId: npc_explorer
+    requiredAmount: 1
+    description: Rescue the missing explorer.
+  giverNpcId: 
+  turnInNpcId: 

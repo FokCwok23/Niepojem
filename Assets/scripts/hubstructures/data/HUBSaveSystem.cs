@@ -45,6 +45,8 @@ public class HUBSaveSystem : MonoBehaviour
 
         public List<StationRecord> stations =
             new List<StationRecord>();
+
+        public QuestProgressData questProgress = new QuestProgressData();
     }
 
     [Serializable]
@@ -288,7 +290,8 @@ public class HUBSaveSystem : MonoBehaviour
 
             if (data == null ||
                 data.version != SaveVersion ||
-                data.stations == null)
+                data.stations == null ||
+                !QuestProgressData.IsStructurallyValid(data.questProgress))
             {
                 return false;
             }
@@ -363,12 +366,18 @@ public class HUBSaveSystem : MonoBehaviour
                 StationRecord.FromState(data);
         }
 
+        // Preserve the latest shared quest state even if the quest was
+        // advanced while the HUB scene was unloaded.
+        if (!ReadHUBDocument(out HUBSaveData existingData))
+            return false;
+
         HUBSaveData saveData = new HUBSaveData
         {
             version = SaveVersion,
             stations = new List<StationRecord>(
                 currentRecords.Values
-            )
+            ),
+            questProgress = existingData.questProgress ?? new QuestProgressData()
         };
 
         // Keep the save order consistent.
@@ -446,6 +455,102 @@ public class HUBSaveSystem : MonoBehaviour
                 exception.Message
             );
 
+            return false;
+        }
+    }
+
+    // ==============================
+    // HOST QUEST PROGRESS
+    // ==============================
+
+    private static bool IsQuestHostAvailable()
+    {
+        NetworkManager manager = NetworkManager.Singleton;
+        return manager != null && manager.IsHost && manager.IsListening &&
+            !manager.ShutdownInProgress;
+    }
+
+    // Same file and recovery policy as the existing station save.
+    private static bool ReadHUBDocument(out HUBSaveData data)
+    {
+        data = null;
+
+        try
+        {
+            string path = SavePath;
+            if (!File.Exists(path))
+            {
+                if (File.Exists(path + ".bak"))
+                    path += ".bak";
+                else
+                {
+                    data = new HUBSaveData();
+                    return true;
+                }
+            }
+
+            data = JsonUtility.FromJson<HUBSaveData>(File.ReadAllText(path));
+
+            if (data == null || data.version != SaveVersion || data.stations == null ||
+                !QuestProgressData.IsStructurallyValid(data.questProgress))
+                return false;
+
+            HashSet<string> stationIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (StationRecord record in data.stations)
+            {
+                if (record == null || string.IsNullOrWhiteSpace(record.stationId) ||
+                    !record.ToState().IsValid() || !stationIds.Add(record.stationId))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[HUBSave] Cannot read HUB document: " + exception.Message);
+            return false;
+        }
+    }
+
+    public static bool TryReadQuestProgress(out QuestProgressData progress)
+    {
+        progress = null;
+        if (!IsQuestHostAvailable() || !ReadHUBDocument(out HUBSaveData data))
+            return false;
+
+        progress = data.questProgress ?? new QuestProgressData();
+        return true;
+    }
+
+    // Writes the existing HUB document, preserving every station record.
+    // Works without a HUB scene instance while players are in a dungeon.
+    public static bool TryWriteQuestProgress(QuestProgressData progress)
+    {
+        if (!IsQuestHostAvailable() || progress == null ||
+            !QuestProgressData.IsStructurallyValid(progress) ||
+            !ReadHUBDocument(out HUBSaveData data))
+            return false;
+
+        try
+        {
+            data.questProgress = progress.Copy();
+
+            string path = SavePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tempPath = path + ".tmp";
+            string json = JsonUtility.ToJson(data, true);
+
+            File.WriteAllText(tempPath, json);
+            if (File.Exists(path))
+                File.Replace(tempPath, path, path + ".bak");
+            else
+                File.Move(tempPath, path);
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[HUBSave] Quest save failed: " + exception.Message);
             return false;
         }
     }

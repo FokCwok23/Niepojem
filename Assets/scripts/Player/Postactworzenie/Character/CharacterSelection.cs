@@ -24,6 +24,7 @@ public class CharacterSelection : MonoBehaviour
     [SerializeField] private TMP_Text levelText;
     [SerializeField] private TMP_Text raceText;
     [SerializeField] private TMP_Text originText;
+    [SerializeField] private TMP_Text destinyText;
     [SerializeField] private TMP_Text classText;
     [SerializeField] private TMP_Text firstRuneText;
     [SerializeField] private TMP_Text secondRuneText;
@@ -78,6 +79,19 @@ public class CharacterSelection : MonoBehaviour
         levelText = FindText(levelText, "LevelText");
         raceText = FindText(raceText, "RaceText");
         originText = FindText(originText, "OriginText");
+
+        if (destinyText == null)
+        {
+            foreach (TMP_Text text in
+                characterDetails.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (text.gameObject.name == "DestinyText")
+                {
+                    destinyText = text;
+                    break;
+                }
+            }
+        }
         classText = FindText(classText, "ClassText");
 
         firstRuneText = FindText(
@@ -295,6 +309,9 @@ public class CharacterSelection : MonoBehaviour
         OriginData origin =
             database.GetOrigin(selectedCharacter.originId);
 
+        DestinyData destiny =
+            database.GetDestiny(selectedCharacter.destinyId);
+
         RuneData firstRune =
             database.GetRune(selectedCharacter.firstRuneId);
 
@@ -362,6 +379,12 @@ public class CharacterSelection : MonoBehaviour
             "Second Rune: " + secondRune.runeName,
             "SecondRuneText"
         );
+
+        if (destinyText != null)
+        {
+            destinyText.text = "Destiny: " +
+                (destiny != null ? destiny.destinyName : "Not chosen");
+        }
 
         // Statistics
 

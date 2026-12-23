@@ -38,6 +38,37 @@ public class CharacterDatabase : ScriptableObject
     [Header("Origins")]
     public OriginData[] origins;
 
+    [Header("Destinies")]
+    public DestinyData[] destinies;
+
+    public DestinyData GetDestiny(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || destinies == null)
+            return null;
+
+        DestinyData result = null;
+
+        foreach (DestinyData destiny in destinies)
+        {
+            if (destiny == null || destiny.destinyId != id)
+                continue;
+
+            // Ambiguous or invalid IDs are not allowed.
+            if (!destiny.IsValid() || result != null)
+                return null;
+
+            result = destiny;
+        }
+
+        return result;
+    }
+
+    public bool HasValidDestiny(CharacterData character)
+    {
+        return character != null &&
+            GetDestiny(character.destinyId) != null;
+    }
+
     public RaceData GetRace(string id)
     {
         if (races == null)
@@ -122,6 +153,9 @@ public class CharacterDatabase : ScriptableObject
         if (character == null)
             return false;
 
+        if (!QuestProgressData.IsStructurallyValid(character.questProgress))
+            return false;
+
         if (string.IsNullOrWhiteSpace(
             character.characterName))
             return false;
@@ -143,6 +177,12 @@ public class CharacterDatabase : ScriptableObject
             return false;
 
         if (GetOrigin(character.originId) == null)
+            return false;
+
+        // Legacy saves without Destiny remain playable.
+        // Any assigned Destiny must exist in the database.
+        if (!string.IsNullOrEmpty(character.destinyId) &&
+            !HasValidDestiny(character))
             return false;
 
         if (GetRuneCombination(
