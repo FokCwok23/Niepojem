@@ -1644,6 +1644,7 @@ quality =
                 return true;
 
             case "DungeonMap":
+            case "EncounterMap":
                 isInDungeon = true;
                 return true;
 

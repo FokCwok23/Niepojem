@@ -7987,6 +7987,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 775634141dfd28d4397229c768856c96, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  debugMapEntryProfile: {fileID: 0}
+  debugMapEntryAmount: 5
   debugLogs: 1
 --- !u!4 &570496734
 Transform:
@@ -21757,6 +21759,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a77988dcc81c48a458c012edc4a73d4c, type: 2}
   - {fileID: 11400000, guid: 1065ecdc741d9664d9d034d4a70d8757, type: 2}
   - {fileID: 11400000, guid: d7f1d461365d929488d7fd244249df32, type: 2}
+  - {fileID: 11400000, guid: e75f792054096e14095ce04ae0cdbbb4, type: 2}
   spawnDistance: 3
   spawnKey: 259
 --- !u!1 &1465118098
@@ -32928,12 +32931,16 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: mapChoices.Array.size
-      value: 1
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: 'mapChoices.Array.data[0]'
       value: 
       objectReference: {fileID: 11400000, guid: 2d5b0ad778809ff49b355264e5239d61, type: 2}
+    - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
+      propertyPath: 'mapChoices.Array.data[1]'
+      value: 
+      objectReference: {fileID: 11400000, guid: e87df1f21b40ab847b56e9417ae5f6aa, type: 2}
     - target: {fileID: 1592604875107628881, guid: ce79ec00b2826574baa28686f139b6b8, type: 3}
       propertyPath: entryRequirements.conditions.Array.size
       value: 0

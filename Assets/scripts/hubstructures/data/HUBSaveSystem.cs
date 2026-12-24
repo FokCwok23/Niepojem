@@ -4,6 +4,31 @@ using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 
+public readonly struct MapCompletionCounts
+{
+    public readonly long Tier1;
+    public readonly long Tier2;
+    public readonly long Tier3;
+
+    public MapCompletionCounts(long tier1, long tier2, long tier3)
+    {
+        Tier1 = tier1;
+        Tier2 = tier2;
+        Tier3 = tier3;
+    }
+
+    public long GetCount(DungeonTier tier)
+    {
+        switch (tier)
+        {
+            case DungeonTier.T1: return Tier1;
+            case DungeonTier.T2: return Tier2;
+            case DungeonTier.T3: return Tier3;
+            default: return 0;
+        }
+    }
+}
+
 [DefaultExecutionOrder(-100)]
 [DisallowMultipleComponent]
 public class HUBSaveSystem : MonoBehaviour
@@ -12,6 +37,10 @@ public class HUBSaveSystem : MonoBehaviour
 #if UNITY_EDITOR
     [SerializeField] private QuestDungeonProfile debugMapEntryProfile;
     [SerializeField] private long debugMapEntryAmount = 5;
+
+    [Header("Map Progress Debug")]
+    [SerializeField] private QuestDungeonProfile debugMapProgressProfile;
+    [SerializeField] private DungeonTier debugMapProgressTier = DungeonTier.T1;
 #endif
     [SerializeField] private bool debugLogs = true;
 
@@ -52,6 +81,7 @@ public class HUBSaveSystem : MonoBehaviour
 
         public QuestProgressData questProgress = new QuestProgressData();
         public List<MapEntryRecord> mapEntries = new List<MapEntryRecord>();
+        public List<MapProgressRecord> mapProgress = new List<MapProgressRecord>();
     }
 
     [Serializable]
@@ -70,6 +100,48 @@ public class HUBSaveSystem : MonoBehaviour
             if (entry == null || !ItemDatabase.IsValidItemId(entry.profileId) ||
                 entry.balance < 0 || !ids.Add(entry.profileId))
                 return false;
+        return true;
+    }
+
+    [Serializable]
+    private class MapProgressRecord
+    {
+        public string profileId;
+        public long tier1Completions;
+        public long tier2Completions;
+        public long tier3Completions;
+
+        // Retry protection for the latest credited floor of this map.
+        public string lastCompletionId;
+        public DungeonTier lastCompletionTier;
+        public ExpeditionMode lastCompletionMode;
+
+        public MapCompletionCounts Counts => new MapCompletionCounts(
+            tier1Completions, tier2Completions, tier3Completions);
+    }
+
+    private static bool ValidMapProgress(List<MapProgressRecord> entries)
+    {
+        if (entries == null) return true;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var completionIds = new HashSet<Guid>();
+
+        foreach (MapProgressRecord row in entries)
+        {
+            if (row == null ||
+                !ItemDatabase.IsValidItemId(row.profileId) ||
+                !ids.Add(row.profileId) ||
+                row.tier1Completions < 0 ||
+                row.tier2Completions < 0 ||
+                row.tier3Completions < 0 ||
+                !Guid.TryParseExact(row.lastCompletionId, "N", out Guid id) ||
+                id == Guid.Empty ||
+                !completionIds.Add(id) ||
+                !DungeonExpeditionRoller.IsValidRun(
+                    row.lastCompletionTier, row.lastCompletionMode, 1) ||
+                row.Counts.GetCount(row.lastCompletionTier) <= 0)
+                return false;
+        }
         return true;
     }
 
@@ -316,7 +388,8 @@ public class HUBSaveSystem : MonoBehaviour
                 data.version != SaveVersion ||
                 data.stations == null ||
                 !QuestProgressData.IsStructurallyValid(data.questProgress) ||
-                !ValidMapEntries(data.mapEntries))
+                !ValidMapEntries(data.mapEntries) ||
+                !ValidMapProgress(data.mapProgress))
             {
                 return false;
             }
@@ -403,7 +476,8 @@ public class HUBSaveSystem : MonoBehaviour
                 currentRecords.Values
             ),
             questProgress = existingData.questProgress ?? new QuestProgressData(),
-            mapEntries = existingData.mapEntries ?? new List<MapEntryRecord>()
+            mapEntries = existingData.mapEntries ?? new List<MapEntryRecord>(),
+            mapProgress = existingData.mapProgress ?? new List<MapProgressRecord>()
         };
 
         // Keep the save order consistent.
@@ -519,7 +593,8 @@ public class HUBSaveSystem : MonoBehaviour
 
             if (data == null || data.version != SaveVersion || data.stations == null ||
                 !QuestProgressData.IsStructurallyValid(data.questProgress) ||
-                !ValidMapEntries(data.mapEntries))
+                !ValidMapEntries(data.mapEntries) ||
+                !ValidMapProgress(data.mapProgress))
                 return false;
 
             HashSet<string> stationIds = new HashSet<string>(StringComparer.Ordinal);
@@ -665,6 +740,139 @@ public class HUBSaveSystem : MonoBehaviour
         }
     }
 
+    // ==============================
+    // SHARED MAP COMPLETIONS
+    // ==============================
+
+    public static bool TryReadMapProgress(
+        out Dictionary<string, MapCompletionCounts> progress)
+    {
+        progress = null;
+        if (!IsQuestHostAvailable() || !ReadHUBDocument(out HUBSaveData data))
+            return false;
+
+        progress = new Dictionary<string, MapCompletionCounts>(StringComparer.Ordinal);
+
+        if (data.mapProgress != null)
+            foreach (MapProgressRecord record in data.mapProgress)
+                progress.Add(record.profileId, record.Counts);
+
+        return true;
+    }
+
+    public static bool TryGetMapProgress(
+        QuestDungeonProfile profile,
+        out MapCompletionCounts counts)
+    {
+        counts = default;
+        if (profile == null || !profile.IsValidId || profile.RequiresStoryAccess ||
+            !TryReadMapProgress(out var progress))
+            return false;
+
+        progress.TryGetValue(profile.profileId, out counts);
+        return true;
+    }
+
+    public static bool IsMapTierUnlocked(
+        QuestDungeonProfile profile, DungeonTier tier)
+    {
+        return TryGetMapProgress(profile, out MapCompletionCounts counts) &&
+            profile.IsTierUnlocked(tier, counts.Tier1, counts.Tier2);
+    }
+
+    // Only the future server-side encounter transition calls this.
+    // The server must use one stable completion ID per successfully cleared floor.
+    // Never call from a client RPC or once per player.
+    internal static bool TryRecordMapCompletion(
+        QuestDungeonProfile profile, DungeonTier tier,
+        ExpeditionMode mode, Guid completionId)
+    {
+        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name
+            != "EncounterMap")
+            return false;
+
+        return RecordMapCompletion(profile, tier, mode, completionId);
+    }
+
+    private static bool RecordMapCompletion(
+        QuestDungeonProfile profile, DungeonTier tier,
+        ExpeditionMode mode, Guid completionId)
+    {
+        if (!IsQuestHostAvailable() ||
+            profile == null || !profile.IsValidId || profile.RequiresStoryAccess ||
+            completionId == Guid.Empty ||
+            !DungeonExpeditionRoller.IsValidRun(tier, mode, 1) ||
+            !ReadHUBDocument(out HUBSaveData data))
+            return false;
+
+        try
+        {
+            if (data.mapProgress == null)
+                data.mapProgress = new List<MapProgressRecord>();
+
+            string id = completionId.ToString("N");
+            foreach (MapProgressRecord existing in data.mapProgress)
+            {
+                if (existing.lastCompletionId == id)
+                    return existing.profileId == profile.profileId &&
+                        existing.lastCompletionTier == tier &&
+                        existing.lastCompletionMode == mode;
+            }
+
+            MapProgressRecord record = data.mapProgress.Find(
+                row => row.profileId == profile.profileId);
+
+            MapCompletionCounts counts =
+                record == null ? default : record.Counts;
+
+            if (!profile.SupportsExpedition(tier, mode) ||
+                !profile.IsTierUnlocked(tier, counts.Tier1, counts.Tier2))
+                return false;
+
+            if (record == null)
+            {
+                record = new MapProgressRecord { profileId = profile.profileId };
+                data.mapProgress.Add(record);
+            }
+
+            checked
+            {
+                switch (tier)
+                {
+                    case DungeonTier.T1: record.tier1Completions++; break;
+                    case DungeonTier.T2: record.tier2Completions++; break;
+                    case DungeonTier.T3: record.tier3Completions++; break;
+                    default: return false;
+                }
+            }
+
+            record.lastCompletionId = id;
+            record.lastCompletionTier = tier;
+            record.lastCompletionMode = mode;
+
+            data.mapProgress.Sort((a, b) =>
+                string.CompareOrdinal(a.profileId, b.profileId));
+
+            string path = SavePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, JsonUtility.ToJson(data, true));
+            if (File.Exists(path))
+                File.Replace(tempPath, path, path + ".bak");
+            else
+                File.Move(tempPath, path);
+
+            Debug.Log($"[HUBMapProgress] {profile.profileId} {tier}: " +
+                record.Counts.GetCount(tier));
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[HUBMapProgress] Cannot save: " + exception.Message);
+            return false;
+        }
+    }
+
 #if UNITY_EDITOR
     [ContextMenu("Debug/Grant HUB Map Entries")]
     private void DebugGrantMapEntries()
@@ -676,6 +884,44 @@ public class HUBSaveSystem : MonoBehaviour
         }
         Debug.Log("[HUBEntries] Debug grant: " +
             TryGrantMapEntries(debugMapEntryProfile, debugMapEntryAmount), this);
+    }
+    [ContextMenu("Debug/Record Test Map Completion")]
+    private void DebugRecordMapCompletion()
+    {
+        if (!Application.isPlaying || !IsInitialized || !IsQuestHostAvailable())
+        {
+            Debug.LogWarning("[HUBMapProgress] Start a host session and wait for HUB initialization.", this);
+            return;
+        }
+
+        bool success = RecordMapCompletion(
+            debugMapProgressProfile, debugMapProgressTier,
+            ExpeditionMode.Normal, Guid.NewGuid());
+
+        Debug.Log("[HUBMapProgress] Debug completion: " + success, this);
+        DebugPrintMapProgress();
+    }
+
+    [ContextMenu("Debug/Print Map Progress")]
+    private void DebugPrintMapProgress()
+    {
+        if (!Application.isPlaying ||
+            !TryGetMapProgress(debugMapProgressProfile, out MapCompletionCounts counts))
+        {
+            Debug.LogWarning("[HUBMapProgress] Cannot read selected map progress.", this);
+            return;
+        }
+
+        bool tier2 = debugMapProgressProfile.IsTierUnlocked(
+            DungeonTier.T2, counts.Tier1, counts.Tier2);
+        bool tier3 = debugMapProgressProfile.IsTierUnlocked(
+            DungeonTier.T3, counts.Tier1, counts.Tier2);
+        bool depthUnlocked = tier3 && debugMapProgressProfile.SupportsExpedition(
+            DungeonTier.T3, ExpeditionMode.Depth);
+
+        Debug.Log($"[HUBMapProgress] {debugMapProgressProfile.DisplayName} | " +
+            $"T1 clears: {counts.Tier1} | T2 clears: {counts.Tier2} | T3 clears: {counts.Tier3} | " +
+            $"T2 unlocked: {tier2} | T3 unlocked: {tier3} | Depth unlocked: {depthUnlocked}", this);
     }
 #endif
 

@@ -60,6 +60,11 @@ public class PortalReadySystem : NetworkBehaviour
 
     private NetworkList<ulong> readyPlayers;
     private DungeonPortal dungeonPortal;
+    private HubReturnPortal returnPortal;
+    private static readonly HashSet<PortalReadySystem> returnPortals = new HashSet<PortalReadySystem>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetReturnPortals() => returnPortals.Clear();
     private float nextMapTextRefresh;
     private readonly List<ulong> invalidPlayers = new();
 
@@ -74,6 +79,7 @@ public class PortalReadySystem : NetworkBehaviour
         readyPlayers = new NetworkList<ulong>(null,
             NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         dungeonPortal = GetComponent<DungeonPortal>();
+        returnPortal = GetComponent<HubReturnPortal>();
     }
 
     public string QuestBlockReason => questBlockReason.Value.ToString();
@@ -83,6 +89,7 @@ public class PortalReadySystem : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        if (returnPortal != null) returnPortals.Add(this);
         ReadyCount.OnValueChanged += OnCountChanged;
         RequiredCount.OnValueChanged += OnCountChanged;
         IsLocked.OnValueChanged += OnLockChanged;
@@ -104,6 +111,7 @@ public class PortalReadySystem : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        returnPortals.Remove(this);
         ReadyCount.OnValueChanged -= OnCountChanged;
         RequiredCount.OnValueChanged -= OnCountChanged;
         IsLocked.OnValueChanged -= OnLockChanged;
@@ -126,7 +134,7 @@ public class PortalReadySystem : NetworkBehaviour
         if (IsClient)
         {
             HandleLocalInput();
-            if (dungeonPortal != null && dungeonPortal.UsesMapSelection &&
+            if (((dungeonPortal != null && dungeonPortal.UsesMapSelection) || returnPortal != null) &&
                 Time.unscaledTime >= nextMapTextRefresh)
             {
                 nextMapTextRefresh = Time.unscaledTime + 0.2f;
@@ -175,7 +183,8 @@ public class PortalReadySystem : NetworkBehaviour
         NetworkObject player = NetworkManager.Singleton.LocalClient?.PlayerObject;
         if (player == null || !player.IsSpawned) return false;
         PlayerStats stats = player.GetComponent<PlayerStats>();
-        return stats != null && stats.IsInitialized.Value && stats.IsAlive && IsPlayerInRange(player);
+        return stats != null && stats.IsInitialized.Value && stats.IsAlive && IsPlayerInRange(player) &&
+            (returnPortal == null || IsNearestReturnPortal(player));
     }
 
     internal bool CanClientInteract(ulong clientId)
@@ -295,12 +304,27 @@ public class PortalReadySystem : NetworkBehaviour
             !stats.IsAlive)
             return false;
 
-        return IsPlayerInRange(player);
+        return IsPlayerInRange(player) && (returnPortal == null || IsNearestReturnPortal(player));
     }
 
     // ==============================
     // DISTANCE VALIDATION
     // ==============================
+
+    private bool IsNearestReturnPortal(NetworkObject player)
+    {
+        if (returnPortal == null) return true;
+        float own = Vector2.Distance(player.transform.position, transform.position);
+        foreach (var other in returnPortals)
+        {
+            if (other == null || other == this || !other.IsSpawned ||
+                other.gameObject.scene != gameObject.scene || !other.IsPlayerInRange(player)) continue;
+            float distance = Vector2.Distance(player.transform.position, other.transform.position);
+            if (distance < own || (distance == own && other.NetworkObjectId < NetworkObjectId))
+                return false;
+        }
+        return true;
+    }
 
     private bool IsPlayerInRange(NetworkObject player)
     {
@@ -479,6 +503,9 @@ public class PortalReadySystem : NetworkBehaviour
             prefix = dungeonPortal.GetMap(index).DisplayName +
                 (IsLocalReady ? "\nW - Cancel ready\n" : "\nW - Ready\n");
         }
+        if (returnPortal != null)
+            prefix = returnPortal.DestinationLabel + "\n" +
+                (IsLocalReady ? "W - Cancel ready\n" : "W - Ready\n");
         readyText.text = prefix + $"Ready: {ReadyCount.Value}/{RequiredCount.Value}";
         if (questBlockReason.Value.Length > 0)
         {

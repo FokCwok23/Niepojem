@@ -75,6 +75,11 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     [Header("Health")]
     [SerializeField] private float maxHp = 50f;
+
+    [Header("Depth Scaling")]
+    [Tooltip("Only T3 Depth changes this mob's HP and damage. Leave enabled for ordinary enemies.")]
+    [SerializeField] private bool scaleStatsInDepthMode = true;
+    [SerializeField] private bool debugDepthScaling;
  
     [Header("Jump (built-in, every mob has it)")]
     [Tooltip("Used to hop over low obstacles while patrolling; actions can call TryJump() too.")]
@@ -105,6 +110,8 @@ public class Mob2D : NetworkBehaviour, IDamageable
     private readonly NetworkVariable<int> actionPhase = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> idleIndex = new NetworkVariable<int>(-1);
     private readonly NetworkVariable<float> hp = new NetworkVariable<float>(1f);
+    // Server writes the scaled maximum; clients need the same value for HP bars.
+    private readonly NetworkVariable<float> syncedMaxHp = new NetworkVariable<float>(1f);
     private readonly NetworkVariable<bool> isDead = new NetworkVariable<bool>(false);
  
     // ---- public API for actions ----
@@ -113,7 +120,14 @@ public class Mob2D : NetworkBehaviour, IDamageable
     public bool FacingRight => facingRight.Value;
     public int ActionPhase => actionPhase.Value;
     public float Hp => hp.Value;
-    public float MaxHp => maxHp;
+    public float MaxHp => IsSpawned ? syncedMaxHp.Value : maxHp;
+    // Server-side snapshot used by death loot. Source is the actual floor, not the run depth.
+    public DepthScalingSnapshot DepthScaling => depthScaling;
+    public DamageInfo CreateAttackDamage(float baseDamage, DamageType type)
+    {
+        float multiplier = scaleStatsInDepthMode ? depthScaling.DamageMultiplier : 1f;
+        return new DamageInfo(baseDamage * multiplier, type, gameObject);
+    }
     public bool IsDead => isDead.Value;
     public Temperament CurrentTemperament => temperament;
     /// <summary>Index of the currently playing idle behaviour, -1 = none.</summary>
@@ -146,6 +160,8 @@ public class Mob2D : NetworkBehaviour, IDamageable
     private Collider2D col2D;
     private MobAction2D[] actions;
     private MobAttackPattern2D pattern;
+    private DepthScalingSnapshot depthScaling = DepthScalingSnapshot.Identity;
+    private bool depthStatsReady;
     private float jumpCooldownTimer;
     private Vector3 visualBasePos;
     private Vector2 lastShakeOffset;
@@ -199,15 +215,33 @@ public class Mob2D : NetworkBehaviour, IDamageable
         spawnX = rb.position.x;
         patrolTargetX = spawnX;
         stuckCheckX = spawnX;
-        hp.Value = maxHp;
+        depthStatsReady = false;
+        depthScaling = DepthScalingSnapshot.Identity;
+        TryInitializeDepthStats();
         ResetIdleDelay();
+    }
+
+    // Scene-placed enemies may spawn before RoomManager/EncounterMapGenerator.
+    // Do not attack or take damage until the host's floor is known. Initialization
+    // is once per network spawn, so HP is never refilled by subsequent updates.
+    private bool TryInitializeDepthStats()
+    {
+        if (depthStatsReady) return true;
+        if (!ExpeditionDepthScaling.TryCapture(this, out depthScaling)) return false;
+        float multiplier = scaleStatsInDepthMode ? depthScaling.HealthMultiplier : 1f;
+        syncedMaxHp.Value = maxHp * multiplier;
+        hp.Value = syncedMaxHp.Value;
+        depthStatsReady = true;
+        if (debugDepthScaling)
+            Debug.Log($"[Depth Scaling] {name}: HP {maxHp:0.##} -> {hp.Value:0.##}; stats enabled {scaleStatsInDepthMode}; {depthScaling}", this);
+        return true;
     }
  
     private void Update()
     {
         UpdateVisuals(); // all machines
  
-        if (!IsServer || !IsSpawned) return;
+        if (!IsServer || !IsSpawned || !TryInitializeDepthStats()) return;
  
         if (isDead.Value) return;
  
@@ -244,7 +278,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     private void FixedUpdate()
     {
-        if (!IsServer || !IsSpawned) return;
+        if (!IsServer || !IsSpawned || !depthStatsReady) return;
         var active = ActiveAction;
         if (active != null) active.OnFixedUpdate();
     }
@@ -380,7 +414,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
     // ---------- HEALTH ----------
     public void TakeDamage(DamageInfo info)
     {
-        if (!IsServer || !IsSpawned || isDead.Value) return;
+        if (!IsServer || !IsSpawned || !TryInitializeDepthStats() || isDead.Value) return;
  
         EndIdle();
  
@@ -598,7 +632,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     private void TryContactDamage(Collider2D other)
     {
-        if (!IsServer || !IsSpawned || isDead.Value) return;
+        if (!IsServer || !IsSpawned || !TryInitializeDepthStats() || isDead.Value) return;
         if (!CanAttack) return;
         var active = ActiveAction;
         if (active != null && active.SuppressContactDamage) return;
@@ -611,7 +645,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
         IDamageable damageable = other.GetComponentInParent<IDamageable>();
         if (damageable == null) return;
-        damageable.TakeDamage(new DamageInfo(contactDamage, contactDamageType));
+        damageable.TakeDamage(CreateAttackDamage(contactDamage, contactDamageType));
     }
  
     // ---------- VISUALS (all machines) ----------

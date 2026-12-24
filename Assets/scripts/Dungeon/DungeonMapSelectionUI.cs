@@ -31,6 +31,15 @@ public class DungeonMapSelectionUI : MonoBehaviour
     public Button leaveButton;
     public TMP_Text leaveLabel;
 
+    [Header("Expedition options")]
+    public GameObject tierOptionsPanel;
+    public Button tier1Button;
+    public Button tier2Button;
+    public Button tier3Button;
+    public Button normalModeButton;
+    public Button depthModeButton;
+    public TMP_Text expeditionProgress;
+
     [Header("Editable text")]
     public string titleText = "Choose expedition";
     public string availableText = "Available";
@@ -65,6 +74,13 @@ public class DungeonMapSelectionUI : MonoBehaviour
     private ExpeditionStation station;
     private int previewIndex = -1;
     private float nextRefresh;
+    private DungeonTier previewTier = DungeonTier.T1;
+    private ExpeditionMode previewMode = ExpeditionMode.Normal;
+    private uint observedRevision;
+
+    private bool HasTierControls =>
+        tier1Button != null && tier2Button != null && tier3Button != null &&
+        normalModeButton != null && depthModeButton != null && expeditionProgress != null;
 
 
     private bool IsConfigured => panel != null && panel != gameObject &&
@@ -96,6 +112,13 @@ public class DungeonMapSelectionUI : MonoBehaviour
         if (readyButton != null) readyButton.gameObject.SetActive(false);
         leaveButton.onClick.AddListener(Leave);
         SceneManager.activeSceneChanged += OnSceneChanged;
+        if (tier1Button != null) tier1Button.onClick.AddListener(PreviewTier1);
+        if (tier2Button != null) tier2Button.onClick.AddListener(PreviewTier2);
+        if (tier3Button != null) tier3Button.onClick.AddListener(PreviewTier3);
+        if (normalModeButton != null) normalModeButton.onClick.AddListener(PreviewNormal);
+        if (depthModeButton != null) depthModeButton.onClick.AddListener(PreviewDepth);
+        if (!HasTierControls)
+            Debug.LogWarning("[MapSelection] Assign all tier/mode buttons and Expedition Progress in the Canvas.", this);
     }
 
     private void OnDestroy()
@@ -105,6 +128,11 @@ public class DungeonMapSelectionUI : MonoBehaviour
         SceneManager.activeSceneChanged -= OnSceneChanged;
         selectButton.onClick.RemoveListener(SelectPreview);
         leaveButton.onClick.RemoveListener(Leave);
+        if (tier1Button != null) tier1Button.onClick.RemoveListener(PreviewTier1);
+        if (tier2Button != null) tier2Button.onClick.RemoveListener(PreviewTier2);
+        if (tier3Button != null) tier3Button.onClick.RemoveListener(PreviewTier3);
+        if (normalModeButton != null) normalModeButton.onClick.RemoveListener(PreviewNormal);
+        if (depthModeButton != null) depthModeButton.onClick.RemoveListener(PreviewDepth);
     }
 
     private void OnDisable()
@@ -141,8 +169,10 @@ public class DungeonMapSelectionUI : MonoBehaviour
         station = ExpeditionStation.FindFor(requested);
         if (station == null) return;
         portal = requested;
-        previewIndex = requested.FindMap(requested.SelectedMapId);
-        if (previewIndex < 0 && requested.MapCount > 0) previewIndex = 0;
+        observedRevision = requested.SelectionRevision;
+        int selected = requested.FindMap(requested.SelectedMapId);
+        SetPreviewIndex(selected >= 0 ? selected :
+            requested.MapCount > 0 ? 0 : -1);
         BuildRows();
         panel.SetActive(true);
         nextRefresh = 0f;
@@ -159,11 +189,47 @@ public class DungeonMapSelectionUI : MonoBehaviour
             row.gameObject.SetActive(true);
             row.button.onClick.AddListener(() =>
             {
-                previewIndex = index;
+                SetPreviewIndex(index);
                 Refresh();
             });
             rows.Add(row);
         }
+    }
+
+    private void SetPreviewIndex(int index)
+    {
+        previewIndex = index;
+        bool selected = portal != null && index >= 0 &&
+            index == portal.FindMap(portal.SelectedMapId);
+        previewTier = selected ? portal.SelectedTier : DungeonTier.T1;
+        previewMode = selected ? portal.SelectedMode : ExpeditionMode.Normal;
+    }
+
+    private bool CanEditOptions => HasTierControls && portal != null && portal.IsHost &&
+        !portal.IsPreparing && !PauseMenu.IsPaused && portal.CanSelectMapLocally();
+
+    private void PreviewTier1() => SetPreviewTier(DungeonTier.T1);
+    private void PreviewTier2() => SetPreviewTier(DungeonTier.T2);
+    private void PreviewTier3() => SetPreviewTier(DungeonTier.T3);
+    private void PreviewNormal() => SetPreviewMode(ExpeditionMode.Normal);
+    private void PreviewDepth() => SetPreviewMode(ExpeditionMode.Depth);
+
+    private void SetPreviewTier(DungeonTier tier)
+    {
+        if (!CanEditOptions || !portal.IsTierUnlocked(previewIndex, tier)) return;
+        previewTier = tier;
+        if (tier != DungeonTier.T3) previewMode = ExpeditionMode.Normal;
+        Refresh();
+    }
+
+    private void SetPreviewMode(ExpeditionMode mode)
+    {
+        if (!CanEditOptions || portal.GetMap(previewIndex) == null) return;
+        if (mode == ExpeditionMode.Depth &&
+            (previewTier != DungeonTier.T3 || !portal.IsDepthModeUnlocked(previewIndex)))
+            return;
+        previewMode = mode;
+        Refresh();
     }
 
     private void ClearRows()
@@ -207,6 +273,13 @@ public class DungeonMapSelectionUI : MonoBehaviour
         PortalReadySystem ready = portal.ReadySystem;
         if (ready == null) return;
 
+        if (observedRevision != portal.SelectionRevision)
+        {
+            observedRevision = portal.SelectionRevision;
+            if (!portal.IsHost)
+                SetPreviewIndex(portal.FindMap(portal.SelectedMapId));
+        }
+
         if (title != null) title.text = titleText;
         if (leaveLabel != null) leaveLabel.text = leaveText;
         int selected = portal.FindMap(portal.SelectedMapId);
@@ -232,7 +305,9 @@ public class DungeonMapSelectionUI : MonoBehaviour
 
         QuestDungeonProfile shown = portal.GetMap(previewIndex);
         QuestDungeonProfile chosen = portal.GetMap(selected);
-        string reason = shown != null ? portal.GetMapBlockReason(previewIndex) : noMapText;
+        string reason = shown != null
+            ? portal.GetExpeditionBlockReason(previewIndex, previewTier, previewMode)
+            : noMapText;
         bool canShow = shown != null && string.IsNullOrEmpty(reason);
         mapName.text = shown != null ? shown.DisplayName : noMapText;
         description.text = shown != null ? shown.description : "";
@@ -247,12 +322,17 @@ public class DungeonMapSelectionUI : MonoBehaviour
         }
 
         partySelection.text = chosen != null
-            ? partyMapFormat.Replace("{map}", chosen.DisplayName) : noPartyMapText;
+            ? partyMapFormat.Replace("{map}", chosen.RequiresStoryAccess ? chosen.DisplayName :
+                $"{chosen.DisplayName} {portal.SelectedTier} / {portal.SelectedMode}")
+            : noPartyMapText;
+        RefreshTierOptions(shown);
         readyCount.text = portalInstruction;
 
         bool selecting = portal.IsHost && !portal.IsPreparing && !PauseMenu.IsPaused;
-        selectButton.interactable = selecting && canShow && previewIndex != selected;
-        selectLabel.text = previewIndex == selected && selected >= 0 ? selectedButtonText
+        bool sameSelection = previewIndex == selected && selected >= 0 &&
+            previewTier == portal.SelectedTier && previewMode == portal.SelectedMode;
+        selectButton.interactable = selecting && canShow && !sameSelection;
+        selectLabel.text = sameSelection ? selectedButtonText
             : portal.IsHost ? selectText : hostWaitingText;
 
         bool selectedAvailable = selected >= 0 && string.IsNullOrEmpty(portal.GetMapBlockReason(selected));
@@ -261,6 +341,50 @@ public class DungeonMapSelectionUI : MonoBehaviour
         message.text = portal.IsPreparing ? preparingText :
             !string.IsNullOrEmpty(ready.QuestBlockReason) ? ready.QuestBlockReason :
             chosen != null && !selectedAvailable ? portal.GetMapBlockReason(selected) : "";
+    }
+
+    private void RefreshTierOptions(QuestDungeonProfile profile)
+    {
+        bool show = profile != null && !profile.RequiresStoryAccess;
+        if (tierOptionsPanel != null && tierOptionsPanel != panel)
+            tierOptionsPanel.SetActive(show);
+
+        bool edit = show && CanEditOptions;
+        if (tier1Button != null)
+            tier1Button.interactable = edit && portal.IsTierUnlocked(previewIndex, DungeonTier.T1);
+        if (tier2Button != null)
+            tier2Button.interactable = edit && portal.IsTierUnlocked(previewIndex, DungeonTier.T2);
+        if (tier3Button != null)
+            tier3Button.interactable = edit && portal.IsTierUnlocked(previewIndex, DungeonTier.T3);
+        if (normalModeButton != null)
+            normalModeButton.interactable = edit;
+        if (depthModeButton != null)
+            depthModeButton.interactable = edit && previewTier == DungeonTier.T3 &&
+                portal.IsDepthModeUnlocked(previewIndex);
+
+        if (expeditionProgress == null) return;
+        if (!show)
+        {
+            expeditionProgress.text = "";
+            return;
+        }
+
+        string header = $"Selected options: {previewTier} / {previewMode}";
+        if (!portal.TryGetDisplayedProgress(previewIndex, out MapCompletionCounts counts))
+        {
+            expeditionProgress.text = header + "\nChecking HUB map progression...";
+            return;
+        }
+
+        int required1 = Mathf.Max(1, profile.tierProgression != null ?
+            profile.tierProgression.tier2RequiredT1Completions : 5);
+        int required2 = Mathf.Max(1, profile.tierProgression != null ?
+            profile.tierProgression.tier3RequiredT2Completions : 10);
+
+        expeditionProgress.text = header +
+            $"\nT1 clears: {counts.Tier1}/{required1}" +
+            $"\nT2 clears: {counts.Tier2}/{required2}" +
+            $"\nT3 clears: {counts.Tier3}";
     }
 
     private string EntryLabel(int index, QuestDungeonProfile profile)
@@ -275,7 +399,7 @@ public class DungeonMapSelectionUI : MonoBehaviour
     private void SelectPreview()
     {
         if (portal != null && portal.IsHost && !PauseMenu.IsPaused)
-            portal.RequestMapSelection(previewIndex);
+            portal.RequestMapSelection(previewIndex, previewTier, previewMode);
     }
 
     private void Leave()
@@ -288,6 +412,9 @@ public class DungeonMapSelectionUI : MonoBehaviour
         portal = null;
         station = null;
         previewIndex = -1;
+        previewTier = DungeonTier.T1;
+        previewMode = ExpeditionMode.Normal;
+        observedRevision = 0;
         if (panel != null) panel.SetActive(false);
         ClearRows();
     }

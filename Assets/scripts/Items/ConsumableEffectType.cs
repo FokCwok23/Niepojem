@@ -8,5 +8,7 @@ public enum ConsumableEffectType
     ManaRegeneration,
     StaminaRegeneration,
 
-    ResetStatPoints
+    ResetStatPoints,
+
+    GrantMapEntries
 }

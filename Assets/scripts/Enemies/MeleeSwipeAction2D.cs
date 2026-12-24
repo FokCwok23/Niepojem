@@ -78,7 +78,7 @@ public class MeleeSwipeAction2D : MobAction2D
             if (!c.CompareTag("Player")) continue;
             var dmg = c.GetComponentInParent<IDamageable>();
             if (dmg != null && hitOnce.Add(dmg))
-                dmg.TakeDamage(new DamageInfo(damage, damageType));
+                dmg.TakeDamage(mob.CreateAttackDamage(damage, damageType));
         }
     }
 

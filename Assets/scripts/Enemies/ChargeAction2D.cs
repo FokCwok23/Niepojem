@@ -116,7 +116,7 @@ public class ChargeAction2D : MobAction2D
             {
                 hasHit = true;
                 var dmg = col.collider.GetComponentInParent<IDamageable>();
-                if (dmg != null) dmg.TakeDamage(new DamageInfo(damage, damageType));
+                if (dmg != null) dmg.TakeDamage(mob.CreateAttackDamage(damage, damageType));
             }
             EnterRest(Phase.Recover, recoverTime);
         }

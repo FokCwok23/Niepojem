@@ -800,6 +800,17 @@ public partial class DungeonPortal : NetworkBehaviour
             return;
         }
 
+        // Stage the host's confirmed tier/mode before charging or loading.
+        // Consume once in the actual DungeonMap, never from a client RPC.
+        if (!ExpeditionSession.TryPrepareStart(entrySelectedProfile,
+            UsesMapSelection ? SelectedTier : DungeonTier.T1,
+            UsesMapSelection ? SelectedMode : ExpeditionMode.Normal,
+            entryResolvedScene))
+        {
+            AbortEntry("Unable to prepare expedition metadata.");
+            return;
+        }
+
         bool paid = entrySelectedProfile != null && entrySelectedProfile.UsesHubEntryTickets;
         if (paid && !HUBSaveSystem.TrySpendMapEntry(entrySelectedProfile))
         {
@@ -856,6 +867,7 @@ public partial class DungeonPortal : NetworkBehaviour
             phase == EntryPhase.Saving ||
             phase == EntryPhase.Loading;
 
+        ExpeditionSession.CancelPending();
         entryQuestSnapshot = null;
         Debug.LogWarning(
             "[DungeonPortal] Entry aborted: " + reason

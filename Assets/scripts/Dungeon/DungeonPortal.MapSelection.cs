@@ -9,18 +9,56 @@ public struct DungeonMapAvailability : INetworkSerializable, IEquatable<DungeonM
 {
     public FixedString128Bytes ProfileId;
     public FixedString512Bytes Reason;
-    public long EntryBalance; // -1 free/story; -2 unknown; otherwise shared HUB count
+    public long EntryBalance;
+    public long Tier1Clears;
+    public long Tier2Clears;
+    public long Tier3Clears;
+    public byte UnlockedTiers;
+    public bool DepthUnlocked;
+    public bool ProgressAvailable;
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
         serializer.SerializeValue(ref ProfileId);
         serializer.SerializeValue(ref Reason);
         serializer.SerializeValue(ref EntryBalance);
+        serializer.SerializeValue(ref Tier1Clears);
+        serializer.SerializeValue(ref Tier2Clears);
+        serializer.SerializeValue(ref Tier3Clears);
+        serializer.SerializeValue(ref UnlockedTiers);
+        serializer.SerializeValue(ref DepthUnlocked);
+        serializer.SerializeValue(ref ProgressAvailable);
     }
 
     public bool Equals(DungeonMapAvailability other)
     {
-        return ProfileId.Equals(other.ProfileId) && Reason.Equals(other.Reason) && EntryBalance == other.EntryBalance;
+        return ProfileId.Equals(other.ProfileId) &&
+            Reason.Equals(other.Reason) && EntryBalance == other.EntryBalance &&
+            Tier1Clears == other.Tier1Clears && Tier2Clears == other.Tier2Clears &&
+            Tier3Clears == other.Tier3Clears && UnlockedTiers == other.UnlockedTiers &&
+            DepthUnlocked == other.DepthUnlocked && ProgressAvailable == other.ProgressAvailable;
+    }
+}
+
+public struct ExpeditionSelectionState : INetworkSerializable, IEquatable<ExpeditionSelectionState>
+{
+    public FixedString128Bytes ProfileId;
+    public DungeonTier Tier;
+    public ExpeditionMode Mode;
+    public uint Revision;
+
+    public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+    {
+        serializer.SerializeValue(ref ProfileId);
+        serializer.SerializeValue(ref Tier);
+        serializer.SerializeValue(ref Mode);
+        serializer.SerializeValue(ref Revision);
+    }
+
+    public bool Equals(ExpeditionSelectionState other)
+    {
+        return ProfileId.Equals(other.ProfileId) && Tier == other.Tier &&
+            Mode == other.Mode && Revision == other.Revision;
     }
 }
 
@@ -32,19 +70,19 @@ public partial class DungeonPortal
 
     private const int MaxMapChoices = 32;
     private NetworkList<DungeonMapAvailability> mapAvailability;
-    private readonly NetworkVariable<FixedString128Bytes> selectedMapId =
-        new NetworkVariable<FixedString128Bytes>(default,
+    private readonly NetworkVariable<ExpeditionSelectionState> selectedExpedition =
+        new NetworkVariable<ExpeditionSelectionState>(default,
             NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-    private readonly NetworkVariable<uint> selectionRevision = new NetworkVariable<uint>(0,
-        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-    public uint SelectionRevision => selectionRevision.Value;
+    public uint SelectionRevision => selectedExpedition.Value.Revision;
+    public DungeonTier SelectedTier => selectedExpedition.Value.Tier;
+    public ExpeditionMode SelectedMode => selectedExpedition.Value.Mode;
     private float nextMapRefresh;
     private QuestDungeonProfile entrySelectedProfile;
     private string entryResolvedScene;
 
     public bool UsesMapSelection => mapChoices != null && mapChoices.Length > 0;
     public int MapCount => UsesMapSelection ? Mathf.Min(mapChoices.Length, MaxMapChoices) : 0;
-    public string SelectedMapId => selectedMapId.Value.ToString();
+    public string SelectedMapId => selectedExpedition.Value.ProfileId.ToString();
     public bool IsPreparing => readySystem != null && readySystem.IsLocked.Value;
     public PortalReadySystem ReadySystem => readySystem;
 
@@ -61,8 +99,11 @@ public partial class DungeonPortal
         nextMapRefresh = 0f;
         if (IsServer)
         {
-            selectedMapId.Value = default;
-            selectionRevision.Value = 0;
+            selectedExpedition.Value = new ExpeditionSelectionState
+            {
+                Tier = DungeonTier.T1,
+                Mode = ExpeditionMode.Normal
+            };
             mapAvailability.Clear();
             if (UsesMapSelection && mapChoices.Length > MaxMapChoices)
                 Debug.LogError("[MapSelection] At most 32 maps are supported per portal.", this);
@@ -90,6 +131,14 @@ public partial class DungeonPortal
 
     public string GetMapBlockReason(int index)
     {
+        bool selected = index >= 0 && index == FindMap(SelectedMapId);
+        return GetExpeditionBlockReason(index,
+            selected ? SelectedTier : DungeonTier.T1,
+            selected ? SelectedMode : ExpeditionMode.Normal);
+    }
+
+    private string GetBaseMapBlockReason(int index)
+    {
         QuestDungeonProfile map = GetMap(index);
         if (map == null || !map.IsValidId || FindMap(map.profileId) != index)
             return "Missing or duplicate map profile ID.";
@@ -111,6 +160,62 @@ public partial class DungeonPortal
 
         DungeonMapAvailability status = mapAvailability[index];
         return status.ProfileId.ToString() == map.profileId ? status.EntryBalance : -2;
+    }
+
+    private bool TryGetAvailability(int index, out DungeonMapAvailability state)
+    {
+        state = default;
+        QuestDungeonProfile profile = GetMap(index);
+        if (profile == null || !profile.IsValidId || FindMap(profile.profileId) != index ||
+            !IsSpawned || mapAvailability == null || mapAvailability.Count != MapCount)
+            return false;
+        state = mapAvailability[index];
+        return state.ProfileId.ToString() == profile.profileId;
+    }
+
+    public bool TryGetDisplayedProgress(int index, out MapCompletionCounts counts)
+    {
+        counts = default;
+        if (!TryGetAvailability(index, out var state) || !state.ProgressAvailable)
+            return false;
+        counts = new MapCompletionCounts(state.Tier1Clears, state.Tier2Clears, state.Tier3Clears);
+        return true;
+    }
+
+    private static byte TierBit(DungeonTier tier)
+    {
+        return (int)tier >= 1 && (int)tier <= 3
+            ? (byte)(1 << ((int)tier - 1)) : (byte)0;
+    }
+
+    public bool IsTierUnlocked(int index, DungeonTier tier)
+    {
+        byte bit = TierBit(tier);
+        return bit != 0 && TryGetAvailability(index, out var state) &&
+            (state.UnlockedTiers & bit) != 0;
+    }
+
+    public bool IsDepthModeUnlocked(int index)
+    {
+        return TryGetAvailability(index, out var state) && state.DepthUnlocked;
+    }
+
+    public string GetExpeditionBlockReason(int index, DungeonTier tier, ExpeditionMode mode)
+    {
+        string baseReason = GetBaseMapBlockReason(index);
+        if (!string.IsNullOrEmpty(baseReason)) return baseReason;
+
+        QuestDungeonProfile profile = GetMap(index);
+        if (profile == null || !profile.SupportsExpedition(tier, mode))
+            return "This tier or mode is unavailable.";
+
+        if (!IsTierUnlocked(index, tier))
+            return "This map tier is locked.";
+
+        if (mode == ExpeditionMode.Depth && !IsDepthModeUnlocked(index))
+            return "Depth Mode is locked.";
+
+        return "";
     }
 
     private static long ReadEntryBalance(QuestDungeonProfile profile, Dictionary<string, long> balances)
@@ -191,7 +296,7 @@ public partial class DungeonPortal
         return true;
     }
 
-    private bool EvaluateMap(QuestDungeonProfile profile, QuestExpeditionSnapshot snapshot,
+    private bool EvaluateBaseMap(QuestDungeonProfile profile, QuestExpeditionSnapshot snapshot,
         out string reason, long suppliedBalance = long.MinValue)
     {
         reason = null;
@@ -256,6 +361,47 @@ public partial class DungeonPortal
             snapshot.AllowsStoryMap(profile.entryRequirements, out reason);
     }
 
+    // Existing main portal invokes this before locking and again before scene loading.
+    private bool EvaluateMap(QuestDungeonProfile profile, QuestExpeditionSnapshot snapshot,
+        out string reason)
+    {
+        if (!EvaluateBaseMap(profile, snapshot, out reason)) return false;
+        if (!UsesMapSelection) return true; // legacy fixed portal remains T1 Normal
+
+        if (profile == null || profile.profileId != SelectedMapId)
+        {
+            reason = "The selected expedition changed.";
+            return false;
+        }
+        return EvaluateTierOnHost(profile, SelectedTier, SelectedMode, out reason);
+    }
+
+    private bool EvaluateTierOnHost(QuestDungeonProfile profile, DungeonTier tier,
+        ExpeditionMode mode, out string reason)
+    {
+        reason = "Invalid expedition tier or mode.";
+        if (profile == null || !profile.SupportsExpedition(tier, mode)) return false;
+
+        if (profile.RequiresStoryAccess)
+        {
+            reason = null;
+            return true; // SupportsExpedition already restricts story to T1 Normal
+        }
+
+        if (!HUBSaveSystem.TryGetMapProgress(profile, out MapCompletionCounts counts))
+        {
+            reason = "HUB map progress unavailable.";
+            return false;
+        }
+        if (!profile.IsTierUnlocked(tier, counts.Tier1, counts.Tier2))
+        {
+            reason = "This map tier is locked.";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
     private static FixedString512Bytes ToFixedReason(string reason)
     {
         string message = reason ?? "";
@@ -272,6 +418,7 @@ public partial class DungeonPortal
 
         bool captured = TryGetMapSnapshot(true, out QuestExpeditionSnapshot snapshot, out string captureError);
         HUBSaveSystem.TryReadMapEntries(out Dictionary<string, long> balances);
+        bool hasProgress = HUBSaveSystem.TryReadMapProgress(out var progress);
         if (mapAvailability.Count != MapCount)
         {
             mapAvailability.Clear();
@@ -289,23 +436,57 @@ public partial class DungeonPortal
                 reason = "Missing or duplicate map profile ID.";
             else if (!captured)
                 reason = captureError ?? "Party quest data unavailable.";
-            else if (!EvaluateMap(profile, snapshot, out reason, balance))
+            else if (!EvaluateBaseMap(profile, snapshot, out reason, balance))
                 reason = reason ?? "Map requirements are not met.";
             else reason = "";
+
+            byte unlocked = 0;
+            bool depthUnlocked = false;
+            MapCompletionCounts counts = default;
+            bool validProfile = profile != null && profile.IsValidId &&
+                FindMap(profile.profileId) == i;
+            bool progressAvailable = validProfile && !profile.RequiresStoryAccess && hasProgress;
+            if (validProfile)
+            {
+                if (profile.RequiresStoryAccess)
+                    unlocked = TierBit(DungeonTier.T1);
+                else if (progressAvailable)
+                {
+                    progress.TryGetValue(profile.profileId, out counts);
+                    for (int value = 1; value <= 3; value++)
+                    {
+                        DungeonTier tier = (DungeonTier)value;
+                        if (profile.IsTierUnlocked(tier, counts.Tier1, counts.Tier2))
+                            unlocked |= TierBit(tier);
+                    }
+                    depthUnlocked = (unlocked & TierBit(DungeonTier.T3)) != 0 &&
+                        profile.SupportsExpedition(DungeonTier.T3, ExpeditionMode.Depth);
+                }
+                else if (string.IsNullOrEmpty(reason))
+                    reason = "HUB map progress unavailable.";
+            }
 
             DungeonMapAvailability next = new DungeonMapAvailability
             {
                 ProfileId = profile != null && profile.IsValidId
                     ? new FixedString128Bytes(profile.profileId) : default,
                 Reason = ToFixedReason(reason),
-                EntryBalance = balance
+                EntryBalance = balance,
+                Tier1Clears = counts.Tier1,
+                Tier2Clears = counts.Tier2,
+                Tier3Clears = counts.Tier3,
+                UnlockedTiers = unlocked,
+                DepthUnlocked = depthUnlocked,
+                ProgressAvailable = progressAvailable
             };
             if (!mapAvailability[i].Equals(next))
                 mapAvailability[i] = next;
         }
 
         int selected = FindMap(SelectedMapId);
-        string selectedReason = selected >= 0 ? GetMapBlockReason(selected) : "Select a map first.";
+        string selectedReason = selected >= 0
+            ? GetExpeditionBlockReason(selected, SelectedTier, SelectedMode)
+            : "Select a map first.";
         if (readySystem.ReadyCount.Value > 0 && !string.IsNullOrEmpty(selectedReason))
         {
             readySystem.ResetReadyState();
@@ -327,16 +508,21 @@ public partial class DungeonPortal
 
     public void RequestMapSelection(int index)
     {
+        RequestMapSelection(index, DungeonTier.T1, ExpeditionMode.Normal);
+    }
+
+    public void RequestMapSelection(int index, DungeonTier tier, ExpeditionMode mode)
+    {
         if (!IsSpawned || !IsHost || IsPreparing || readySystem == null ||
             !CanSelectMapLocally()) return;
 
         QuestDungeonProfile profile = GetMap(index);
         if (profile == null || !profile.IsValidId || FindMap(profile.profileId) != index) return;
-        SelectMapRpc(new FixedString128Bytes(profile.profileId));
+        SelectMapRpc(new FixedString128Bytes(profile.profileId), tier, mode);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void SelectMapRpc(FixedString128Bytes id, RpcParams rpc = default)
+    private void SelectMapRpc(FixedString128Bytes id, DungeonTier tier, ExpeditionMode mode, RpcParams rpc = default)
     {
         if (!CanEditSelection || !UsesMapSelection || mapChoices.Length > MaxMapChoices ||
             rpc.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId ||
@@ -347,18 +533,25 @@ public partial class DungeonPortal
         if (index < 0) return;
 
         if (!TryGetMapSnapshot(true, out QuestExpeditionSnapshot snapshot, out string reason) ||
-            !EvaluateMap(GetMap(index), snapshot, out reason))
+            !EvaluateBaseMap(GetMap(index), snapshot, out reason) ||
+            !EvaluateTierOnHost(GetMap(index), tier, mode, out reason))
         {
             readySystem.SetQuestBlockReason(reason ?? "Map unavailable.");
             nextMapRefresh = 0f;
             return;
         }
 
-        if (!selectedMapId.Value.Equals(id))
+        ExpeditionSelectionState previous = selectedExpedition.Value;
+        if (!previous.ProfileId.Equals(id) || previous.Tier != tier || previous.Mode != mode)
         {
             readySystem.ResetReadyState();
-            selectedMapId.Value = id;
-            selectionRevision.Value++;
+            selectedExpedition.Value = new ExpeditionSelectionState
+            {
+                ProfileId = id,
+                Tier = tier,
+                Mode = mode,
+                Revision = unchecked(previous.Revision + 1u)
+            };
         }
         readySystem.SetQuestBlockReason("");
         nextMapRefresh = 0f;

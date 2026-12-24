@@ -50,6 +50,8 @@ public class RoomManager : NetworkBehaviour
         public int startY;
         // The client uses exactly the profile and room indexes selected by the host.
         public string profileId;
+        public string geometryProfileId;
+        public ExpeditionSessionState expeditionSession;
         public bool blackFillerEnabled;
         public int blackFillerBorder;
 
@@ -80,7 +82,13 @@ public class RoomManager : NetworkBehaviour
     [SerializeField] private QuestRoomRule[] defaultQuestRooms = System.Array.Empty<QuestRoomRule>();
     [SerializeField] private QuestDungeonProfile[] availableProfiles = System.Array.Empty<QuestDungeonProfile>();
 
+    [Header("Tier-specific physical map profiles")]
+    [SerializeField] private DungeonTierMapVariant[] tierMapVariants =
+        System.Array.Empty<DungeonTierMapVariant>();
+
     private QuestDungeonProfile activeProfile;
+    private QuestDungeonProfile geometryProfile;
+    public QuestDungeonProfile ActiveGeometryProfile => geometryProfile;
     private QuestExpeditionSnapshot expedition;
     private readonly List<QuestRoomRule> activeQuestRooms = new List<QuestRoomRule>();
     private readonly Queue<int> pendingQuestRooms = new Queue<int>();
@@ -88,6 +96,8 @@ public class RoomManager : NetworkBehaviour
     private float questRosterDeadline;
 
     private GameObject[] ActiveRoomPrefabs =>
+        geometryProfile != null && geometryProfile.roomVariants != null &&
+        geometryProfile.roomVariants.Length > 0 ? geometryProfile.roomVariants :
         activeProfile != null && activeProfile.roomVariants != null &&
         activeProfile.roomVariants.Length > 0 ? activeProfile.roomVariants : roomPrefabs;
 
@@ -154,16 +164,46 @@ private int blackBorderSize = 4;
     public static RoomManager Instance;
 
     public bool GenerationComplete => generationComplete;
+    public QuestDungeonProfile ActiveDungeonProfile => activeProfile;
+    public ExpeditionSessionState CurrentExpedition { get; private set; }
+
+    // Use only the consecutive Depth streak for future scaling, never RunDepth.
+    public int ScalingDepth => CurrentExpedition.ScalingDepth;
+
+#if UNITY_EDITOR
+    [ContextMenu("Debug/Preview encounter roll (no scene change)")]
+    private void DebugPreviewEncounter()
+    {
+        if (!Application.isPlaying || !IsServer || !GenerationComplete)
+        {
+            Debug.LogWarning("[Encounter] Run an ordinary dungeon as host first.", this);
+            return;
+        }
+        if (!ExpeditionEncounterPlan.TryRoll(activeProfile, CurrentExpedition,
+            new System.Random(UnityEngine.Random.Range(1, int.MaxValue)),
+            out var plan, out string reason, IsRegisteredTier))
+        {
+            Debug.LogWarning("[Encounter] " + reason, this);
+            return;
+        }
+        Debug.Log("[Encounter preview] " + plan.encounterId + " | " +
+            plan.DescribeDestinations() + " | " + plan.session, this);
+    }
+#endif
 
     public Transform PlayerSpawnPoint { get; private set; }
 
-    private GameObject ActiveStartingRoom => activeProfile != null && activeProfile.startingRoomPrefab != null
+    private GameObject ActiveStartingRoom => geometryProfile != null && geometryProfile.startingRoomPrefab != null
+        ? geometryProfile.startingRoomPrefab : activeProfile != null && activeProfile.startingRoomPrefab != null
         ? activeProfile.startingRoomPrefab : startingRoomPrefab;
-    private GameObject ActiveTeleportationRoom => activeProfile != null && activeProfile.teleportationRoomPrefab != null
+    private GameObject ActiveTeleportationRoom => geometryProfile != null && geometryProfile.teleportationRoomPrefab != null
+        ? geometryProfile.teleportationRoomPrefab : activeProfile != null && activeProfile.teleportationRoomPrefab != null
         ? activeProfile.teleportationRoomPrefab : teleportationRoomPrefab;
-    private GameObject ActiveHorizontalCorridor => activeProfile != null && activeProfile.horizontalCorridorPrefab != null
+    private GameObject ActiveHorizontalCorridor => geometryProfile != null && geometryProfile.horizontalCorridorPrefab != null
+        ? geometryProfile.horizontalCorridorPrefab : activeProfile != null && activeProfile.horizontalCorridorPrefab != null
         ? activeProfile.horizontalCorridorPrefab : horizontalCorridorPrefab;
-    private GameObject ActiveVerticalCorridor => activeProfile != null && activeProfile.verticalCorridorPrefab != null
+    private GameObject ActiveVerticalCorridor => geometryProfile != null && geometryProfile.verticalCorridorPrefab != null
+        ? geometryProfile.verticalCorridorPrefab : activeProfile != null && activeProfile.verticalCorridorPrefab != null
         ? activeProfile.verticalCorridorPrefab : verticalCorridorPrefab;
 
     private int runtimeMinRooms, runtimeMaxRooms, runtimeMaxDistance, runtimeGridX, runtimeGridY, runtimeBlackBorder;
@@ -172,19 +212,21 @@ private int blackBorderSize = 4;
 
     private void ApplyGenerationSettings()
     {
-        bool use = activeProfile != null && activeProfile.overrideGenerationSettings;
-        runtimeMinRooms = use ? activeProfile.minRooms : minRooms;
-        runtimeMaxRooms = use ? activeProfile.maxRooms : maxRooms;
-        runtimeMaxDistance = use ? activeProfile.maxRoomDistanceFromStart : maxRoomDistanceFromStart;
-        runtimeGridX = use ? activeProfile.gridSizeX : gridSizeX;
-        runtimeGridY = use ? activeProfile.gridSizeY : gridSizeY;
-        runtimeExtraChance = use ? activeProfile.extraConnectionChance : extraConnectionChance;
-        runtimeRoomWidth = use ? activeProfile.roomWidth : roomWidth;
-        runtimeRoomHeight = use ? activeProfile.roomHeight : roomHeight;
-        runtimeCorridorWidth = use ? activeProfile.corridorWidth : corridorWidth;
-        runtimeCorridorHeight = use ? activeProfile.corridorHeight : corridorHeight;
-        runtimeBlackFiller = use ? activeProfile.generateBlackRooms : generateBlackRooms;
-        runtimeBlackBorder = use ? activeProfile.blackBorderSize : blackBorderSize;
+        QuestDungeonProfile settings = geometryProfile != null && geometryProfile.overrideGenerationSettings
+            ? geometryProfile : activeProfile;
+        bool use = settings != null && settings.overrideGenerationSettings;
+        runtimeMinRooms = use ? settings.minRooms : minRooms;
+        runtimeMaxRooms = use ? settings.maxRooms : maxRooms;
+        runtimeMaxDistance = use ? settings.maxRoomDistanceFromStart : maxRoomDistanceFromStart;
+        runtimeGridX = use ? settings.gridSizeX : gridSizeX;
+        runtimeGridY = use ? settings.gridSizeY : gridSizeY;
+        runtimeExtraChance = use ? settings.extraConnectionChance : extraConnectionChance;
+        runtimeRoomWidth = use ? settings.roomWidth : roomWidth;
+        runtimeRoomHeight = use ? settings.roomHeight : roomHeight;
+        runtimeCorridorWidth = use ? settings.corridorWidth : corridorWidth;
+        runtimeCorridorHeight = use ? settings.corridorHeight : corridorHeight;
+        runtimeBlackFiller = use ? settings.generateBlackRooms : generateBlackRooms;
+        runtimeBlackBorder = use ? settings.blackBorderSize : blackBorderSize;
     }
 
     private void Awake()
@@ -274,6 +316,7 @@ public override void OnNetworkDespawn()
     layoutChunkCount.OnValueChanged -= OnLayoutCountChanged;
     waitingForQuestRoster = false;
     expedition = null;
+    CurrentExpedition = default;
     pendingQuestRooms.Clear();
     activeQuestRooms.Clear();
     if (Instance == this) Instance = null;
@@ -342,6 +385,25 @@ public override void OnNetworkDespawn()
             !TryConfigureProfile(data.profileId))
         {
             Debug.LogError("[QuestMap] Received an invalid map or unknown profile. Verify identical RoomManager profile configuration.", this);
+            return;
+        }
+
+        if (data.expeditionSession.IsValid &&
+            (data.expeditionSession.profileId != (data.profileId ?? "") ||
+                (activeProfile != null && !activeProfile.SupportsExpedition(
+                    data.expeditionSession.tier, data.expeditionSession.mode))))
+        {
+            Debug.LogError("[Expedition] Invalid received expedition state.", this);
+            return;
+        }
+        CurrentExpedition = data.expeditionSession.IsValid ? data.expeditionSession : default;
+        if (CurrentExpedition.IsValid)
+            Debug.Log("[Expedition] Client: " + CurrentExpedition);
+
+        if (!TryConfigureTierGeometry(CurrentExpedition.IsValid ? CurrentExpedition.tier : DungeonTier.T1) ||
+            (geometryProfile != null ? geometryProfile.profileId : "") != (data.geometryProfileId ?? ""))
+        {
+            Debug.LogError("[Tier Map] Host and client geometry profiles do not match.", this);
             return;
         }
 
@@ -440,6 +502,28 @@ public override void OnNetworkDespawn()
             return;
 
         generationStarted = true;
+
+        if (ExpeditionSession.TryConsumeDungeon(gameObject.scene.name,
+            activeProfile != null ? activeProfile.profileId : "", out ExpeditionSessionState session))
+        {
+            CurrentExpedition = session;
+            layout.expeditionSession = session;
+            Debug.Log("[Expedition] Host: " + session);
+        }
+        else
+        {
+            CurrentExpedition = default;
+            layout.expeditionSession = default;
+            Debug.LogWarning("[Expedition] No prepared run (e.g. direct scene test).");
+        }
+
+        if (!TryConfigureTierGeometry(CurrentExpedition.IsValid ? CurrentExpedition.tier : DungeonTier.T1))
+        {
+            Debug.LogError("[Tier Map] Invalid geometry configuration.", this);
+            return;
+        }
+        layout.geometryProfileId = geometryProfile != null ? geometryProfile.profileId : "";
+        Debug.Log("[Tier Map] Geometry: " + layout.geometryProfileId);
 
         dungeonRandom =
             new System.Random(dungeonSeed.Value);
@@ -1287,6 +1371,7 @@ public override void OnNetworkDespawn()
     private bool TryConfigureProfile(string profileId)
     {
         activeProfile = null;
+        geometryProfile = null;
         if (!string.IsNullOrEmpty(profileId))
         {
             int matches = 0;
@@ -1303,16 +1388,84 @@ public override void OnNetworkDespawn()
             }
         }
 
-        ApplyGenerationSettings();
-        activeQuestRooms.Clear();
-        if (activeProfile == null || activeProfile.includeDefaultQuestRooms)
-            activeQuestRooms.AddRange(defaultQuestRooms ?? System.Array.Empty<QuestRoomRule>());
-        if (activeProfile != null)
-            activeQuestRooms.AddRange(activeProfile.questRooms ?? System.Array.Empty<QuestRoomRule>());
+        geometryProfile = activeProfile;
+        ApplyTierContent();
 
         if (IsServer && layout != null)
             layout.profileId = activeProfile != null ? activeProfile.profileId : "";
         return true;
+    }
+
+    // Preflight for next-map rolls. Only logical, registered maps can be destinations.
+    internal bool IsRegisteredTier(QuestDungeonProfile profile, DungeonTier tier)
+    {
+        if (profile == null || !profile.IsValidId || !profile.TryValidateGenerationOverrides(out _))
+            return false;
+        int count = 0;
+        foreach (var item in availableProfiles ?? System.Array.Empty<QuestDungeonProfile>())
+            if (item != null && item.profileId == profile.profileId)
+            {
+                if (item != profile) return false;
+                count++;
+            }
+        if (count != 1) return false;
+        bool found = false;
+        foreach (var entry in tierMapVariants ?? System.Array.Empty<DungeonTierMapVariant>())
+        {
+            if (entry == null || entry.baseProfile != profile || entry.tier != tier) continue;
+            if (found || entry.mapVariant == null || !entry.mapVariant.IsValidId ||
+                !entry.mapVariant.TryValidateGenerationOverrides(out _)) return false;
+            if (entry.mapVariant != profile)
+            {
+                if (entry.mapVariant.profileId == profile.profileId) return false;
+                foreach (var logical in availableProfiles ?? System.Array.Empty<QuestDungeonProfile>())
+                    if (logical == entry.mapVariant || (logical != null &&
+                        logical.profileId == entry.mapVariant.profileId)) return false;
+            }
+            found = true;
+        }
+        return true;
+    }
+
+    private bool TryConfigureTierGeometry(DungeonTier tier)
+    {
+        geometryProfile = activeProfile;
+        if (activeProfile != null && !activeProfile.RequiresStoryAccess)
+        {
+            if (!IsRegisteredTier(activeProfile, tier)) return false;
+            bool found = false;
+            foreach (var entry in tierMapVariants ?? System.Array.Empty<DungeonTierMapVariant>())
+            {
+                if (entry == null || entry.baseProfile != activeProfile || entry.tier != tier) continue;
+                if (found || entry.mapVariant == null || !entry.mapVariant.IsValidId ||
+                    !entry.mapVariant.TryValidateGenerationOverrides(out _))
+                    return false;
+                // Variant assets must never be selectable as independent ticket maps.
+                if (entry.mapVariant != activeProfile)
+                    foreach (var selectable in availableProfiles ?? System.Array.Empty<QuestDungeonProfile>())
+                        if (selectable == entry.mapVariant) return false;
+                if (entry.mapVariant != activeProfile && entry.mapVariant.profileId == activeProfile.profileId)
+                    return false;
+                geometryProfile = entry.mapVariant;
+                found = true;
+            }
+            if (!found && tier != DungeonTier.T1 && IsServer)
+                Debug.LogWarning("[Tier Map] No separate " + tier + " asset for " +
+                    activeProfile.profileId + "; using base profile.", this);
+        }
+        ApplyTierContent();
+        return true;
+    }
+
+    private void ApplyTierContent()
+    {
+        ApplyGenerationSettings();
+        activeQuestRooms.Clear();
+        QuestDungeonProfile content = geometryProfile != null ? geometryProfile : activeProfile;
+        if (content == null || content.includeDefaultQuestRooms)
+            activeQuestRooms.AddRange(defaultQuestRooms ?? System.Array.Empty<QuestRoomRule>());
+        if (content != null)
+            activeQuestRooms.AddRange(content.questRooms ?? System.Array.Empty<QuestRoomRule>());
     }
 
     private GameObject ResolvePiecePrefab(MapPiece piece)

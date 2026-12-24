@@ -36,7 +36,7 @@ public class ConsumableTester : NetworkBehaviour
         }
 
         bool isInDungeon =
-            SceneManager.GetActiveScene().name == "DungeonMap";
+            ExpeditionScenes.IsDungeon();
 
         bool success = ConsumableEffectExecutor.TryApply(
             potion,

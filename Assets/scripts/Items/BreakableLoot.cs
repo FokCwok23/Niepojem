@@ -13,6 +13,10 @@ public class BreakableLoot : NetworkBehaviour
 
     [SerializeField] private Vector3 dropOffset = new Vector3(0f, 0.5f, 0f);
 
+    [Header("Optional Depth rewards")]
+    [Tooltip("Increase inventory item quantity in Depth. Leave OFF for map entry crystals, quest objects and special prefab drops.")]
+    [SerializeField] private bool scaleItemAmountInDepth;
+
     [Header("Spawner (opcjonalnie - jeśli puste, zostanie znaleziony na scenie)")]
     [SerializeField] private WorldItemSpawner spawner;
 
@@ -122,6 +126,16 @@ public class BreakableLoot : NetworkBehaviour
         if (spawner == null)
         {
             Debug.LogError("[BreakableLoot] Brak WorldItemSpawner na scenie!");
+            return;
+        }
+
+        // Never multiply arbitrary NetworkObject prefab drops; only explicitly
+        // opted-in inventory materials. Keep Normal and unscaled drops unchanged.
+        if (scaleItemAmountInDepth && ExpeditionDepthScaling.TryCapture(this, out var scaling) &&
+            scaling.DropAmountMultiplier > 1f)
+        {
+            int scaledAmount = scaling.RollAmount(amount);
+            ExpeditionLootUtility.SpawnStacks(spawner, itemToDrop, scaledAmount, pos, ItemQuality.Normal);
             return;
         }
 

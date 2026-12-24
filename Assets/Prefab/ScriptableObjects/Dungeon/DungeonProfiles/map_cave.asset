@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b695b222c0ec9c147947bebc9d91e1d6, type: 3}
+  m_Name: map_cave
+  m_EditorClassIdentifier: 
+  profileId: map_cave
+  mapName: map_cave
+  description: map_cave
+  mapPreview: {fileID: 7615445153462884579, guid: ca570b999ad24fa469c7c39d29755eee, type: 3}
+  entryMode: 1
+  entryRequirements:
+    match: 0
+    conditions: []
+  roomVariants:
+  - {fileID: 5927396610951683096, guid: 3f4e2dba41aba9c47ae351470810f84f, type: 3}
+  - {fileID: 5927396610951683096, guid: 4ecbb4922abf112429b1a997d69e2fd0, type: 3}
+  - {fileID: 5927396610951683096, guid: fe786a251ae821a45b9dfa177782176c, type: 3}
+  questRooms: []
+  includeDefaultQuestRooms: 1
+  startingRoomPrefab: {fileID: 5927396610951683096, guid: 64055fcd9ccfabc48a87881239e27a64, type: 3}
+  teleportationRoomPrefab: {fileID: 5927396610951683096, guid: b67882f905b36f4479b5b4470137bac0, type: 3}
+  horizontalCorridorPrefab: {fileID: 5927396610951683096, guid: b574f0c9a66d77d498b127bd25a1082c, type: 3}
+  verticalCorridorPrefab: {fileID: 5927396610951683096, guid: 5476818815f871e498c38c71537a30e7, type: 3}
+  overrideGenerationSettings: 0
+  minRooms: 5
+  maxRooms: 7
+  maxRoomDistanceFromStart: 4
+  gridSizeX: 10
+  gridSizeY: 10
+  extraConnectionChance: 35
+  roomWidth: 60.8
+  roomHeight: 28.8
+  corridorWidth: 16
+  corridorHeight: 16
+  generateBlackRooms: 1
+  blackBorderSize: 4

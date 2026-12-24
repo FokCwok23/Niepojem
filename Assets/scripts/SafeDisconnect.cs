@@ -101,7 +101,7 @@ public class SafeDisconnect : NetworkBehaviour
                stats.IsInitialized.Value &&
                stats.IsAlive &&
                (SceneManager.GetActiveScene().name == "MapaHUB" ||
-                 SceneManager.GetActiveScene().name == "DungeonMap") &&
+                 ExpeditionScenes.IsDungeon()) &&
                !DungeonPortal.EntryInProgress &&
                !HubReturnPortal.ReturnInProgress;
     }

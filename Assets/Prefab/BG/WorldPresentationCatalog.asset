@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 487261f342cb13a4ea7e093ccac8610c, type: 3}
+  m_Name: WorldPresentationCatalog
+  m_EditorClassIdentifier: 
+  defaultPresentation: {fileID: 0}
+  maps:
+  - map: {fileID: 11400000, guid: 2d5b0ad778809ff49b355264e5239d61, type: 2}
+    tier: 0
+    mode: 0
+    presentation: {fileID: 11400000, guid: beb50083bdecc354fbbb0be3ee636ecf, type: 2}
+  - map: {fileID: 11400000, guid: e87df1f21b40ab847b56e9417ae5f6aa, type: 2}
+    tier: 0
+    mode: 0
+    presentation: {fileID: 11400000, guid: beb50083bdecc354fbbb0be3ee636ecf, type: 2}
+  encounters: []

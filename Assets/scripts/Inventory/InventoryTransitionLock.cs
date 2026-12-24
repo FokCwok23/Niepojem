@@ -116,6 +116,8 @@ public class InventoryTransitionLock : NetworkBehaviour
             !IsLocked.Value)
             return;
 
+        if (NetworkManager.Singleton == null || NetworkManager.Singleton.ShutdownInProgress) return;
+
         if (loadSceneMode != LoadSceneMode.Single)
             return;
 
@@ -133,9 +135,15 @@ public class InventoryTransitionLock : NetworkBehaviour
             !stats.IsAlive)
             return;
 
+        // Chained expeditions keep the lock until the host monitor has
+        // validated generation and every participant's scene completion.
+        if (ExpeditionTravel.IsLoading && ExpeditionScenes.IsDungeon(sceneName))
+            return;
+
         switch (sceneName)
         {
             case "DungeonMap":
+            case "EncounterMap":
 
                 CompleteDungeonEntry();
 

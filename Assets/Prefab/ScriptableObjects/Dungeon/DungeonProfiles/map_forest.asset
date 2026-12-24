@@ -16,6 +16,48 @@ MonoBehaviour:
   mapName: map_forest
   description: map_forest
   mapPreview: {fileID: 7615445153462884579, guid: cb1e8fc5968451248bdcfdbacb1471f2, type: 3}
+  entryMode: 2
+  tierProgression:
+    tier2RequiredT1Completions: 5
+    tier3RequiredT2Completions: 10
+    enableDepthMode: 1
+  encounterPool:
+  - encounter: {fileID: 11400000, guid: 19603c69840dded4190f4303a5cc8d7a, type: 2}
+    filter:
+      weight: 100
+      minTier: 1
+      maxTier: 3
+      mode: 0
+      minimumDepthModeDepth: 0
+  - encounter: {fileID: 11400000, guid: cc0cb3516b7a3fc4e8e0cae4600b5b9f, type: 2}
+    filter:
+      weight: 33
+      minTier: 1
+      maxTier: 2
+      mode: 0
+      minimumDepthModeDepth: 0
+  - encounter: {fileID: 11400000, guid: a6d2da627307e234b807b8439bdd8a14, type: 2}
+    filter:
+      weight: 66
+      minTier: 1
+      maxTier: 3
+      mode: 0
+      minimumDepthModeDepth: 0
+  nextDungeonPool:
+  - mapProfile: {fileID: 11400000}
+    filter:
+      weight: 100
+      minTier: 1
+      maxTier: 3
+      mode: 0
+      minimumDepthModeDepth: 0
+  - mapProfile: {fileID: 11400000, guid: e87df1f21b40ab847b56e9417ae5f6aa, type: 2}
+    filter:
+      weight: 60
+      minTier: 1
+      maxTier: 3
+      mode: 0
+      minimumDepthModeDepth: 0
   entryRequirements:
     match: 0
     conditions: []
@@ -42,3 +84,7 @@ MonoBehaviour:
   corridorHeight: 16
   generateBlackRooms: 1
   blackBorderSize: 4
+  previewTier: 1
+  previewMode: 0
+  previewDepth: 1
+  previewSeed: 12345

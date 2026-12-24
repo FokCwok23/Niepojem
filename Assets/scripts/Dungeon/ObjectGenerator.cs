@@ -29,8 +29,7 @@ public class ObjectGenerator : MonoBehaviour
             yield break;
 
         // Oczekiwanie na wygenerowanie mapy
-        while (RoomManager.Instance == null ||
-               !RoomManager.Instance.GenerationComplete)
+        while (!ExpeditionScenes.IsGenerationReady(gameObject.scene.name))
         {
             yield return null;
         }

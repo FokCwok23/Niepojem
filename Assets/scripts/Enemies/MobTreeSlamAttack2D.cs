@@ -160,7 +160,7 @@ public class MobTreeSlamAttack2D : MobAction2D
             var dmg = h.GetComponentInParent<IDamageable>();
             if (dmg == null || ReferenceEquals(dmg, mob)) continue;
 
-            dmg.TakeDamage(new DamageInfo(damage, damageType));
+            dmg.TakeDamage(mob.CreateAttackDamage(damage, damageType));
         }
     }
 

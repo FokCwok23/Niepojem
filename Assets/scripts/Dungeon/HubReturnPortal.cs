@@ -15,7 +15,77 @@ public class HubReturnPortal : NetworkBehaviour
     [SerializeField, Min(1f)]
     private float synchronizationTimeout = 30f;
 
-    public static bool ReturnInProgress { get; private set; }
+    private static bool returnOwned;
+    public static bool ReturnInProgress => returnOwned || ExpeditionTravel.IsLoading;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState() => returnOwned = false;
+
+    private enum ExitKind { Automatic, Extract, Continue }
+    private ExitKind exitKind;
+    private int nextSlot = -1;
+    private EncounterMapGenerator encounterOwner;
+    private QuestDungeonProfile nextProfile;
+    private DungeonTier nextTier;
+    private ExpeditionMode nextMode;
+    private QuestExpeditionSnapshot nextQuestSnapshot;
+    private string configuredLabel;
+    [SerializeField] private bool fallbackToHubIfEncounterUnavailable = true;
+    private readonly NetworkVariable<FixedString128Bytes> destinationLabel =
+        new NetworkVariable<FixedString128Bytes>();
+    public string DestinationLabel => destinationLabel.Value.ToString();
+
+    // Called only by the server, before spawning the prefab.
+    internal void ConfigureEncounterExit(EncounterMapGenerator owner, int slot, string label)
+    {
+        if (IsSpawned) throw new System.InvalidOperationException("Configure portal before Spawn.");
+        encounterOwner = owner;
+        nextSlot = slot;
+        exitKind = slot < 0 ? ExitKind.Extract : ExitKind.Continue;
+        configuredLabel = label;
+    }
+
+    private bool PrepareRoute(out string reason)
+    {
+        reason = null;
+        nextProfile = null;
+        nextTier = default;
+        nextMode = ExpeditionMode.Normal;
+        nextQuestSnapshot = null;
+        string scene = SceneManager.GetActiveScene().name;
+        if (scene == ExpeditionScenes.Dungeon && exitKind == ExitKind.Automatic) return true;
+        if (scene != ExpeditionScenes.Encounter || encounterOwner == null ||
+            encounterOwner != EncounterMapGenerator.Instance || !encounterOwner.ArrivalConfirmed)
+        {
+            reason = "Encounter is not ready.";
+            return false;
+        }
+        if (exitKind == ExitKind.Extract)
+        {
+            encounterOwner.TryRecordCompletion(); // best effort; never trap players on a disk error
+            return true;
+        }
+        if (exitKind != ExitKind.Continue)
+        {
+            reason = "Invalid encounter portal.";
+            return false;
+        }
+        if (!encounterOwner.TryGetNextChoice(nextSlot, out nextProfile, out nextTier, out nextMode) ||
+            !encounterOwner.TryRecordCompletion() ||
+            !HUBSaveSystem.IsMapTierUnlocked(nextProfile, nextTier) ||
+            !nextProfile.SupportsExpedition(nextTier, nextMode))
+        {
+            reason = "Map locked or HUB progress could not be saved.";
+            return false;
+        }
+        if (QuestManager.Instance == null)
+        {
+            reason = "QuestManager unavailable.";
+            return false;
+        }
+        // Snapshot before locking. Quest mutations are blocked during the transfer.
+        return QuestManager.Instance.TryCaptureExpedition(out nextQuestSnapshot, out reason);
+    }
 
     private PortalReadySystem readySystem;
 
@@ -60,6 +130,12 @@ public class HubReturnPortal : NetworkBehaviour
 
         if (IsServer)
         {
+            string label = configuredLabel;
+            if (string.IsNullOrEmpty(label))
+                label = gameObject.scene.name == ExpeditionScenes.Dungeon
+                    ? "Dungeon exit" : "Extraction";
+            if (System.Text.Encoding.UTF8.GetByteCount(label) > 125) label = "Expedition portal";
+            destinationLabel.Value = new FixedString128Bytes(label);
             readySystem.AllPlayersReady += BeginHubReturn;
         }
     }
@@ -81,7 +157,7 @@ public class HubReturnPortal : NetworkBehaviour
                 );
             }
 
-            ReturnInProgress = false;
+            returnOwned = false;
         }
 
         ownsTransition = false;
@@ -109,7 +185,7 @@ public class HubReturnPortal : NetworkBehaviour
         if (ReturnInProgress ||
             DungeonPortal.EntryInProgress ||
             phase != ReturnPhase.Idle ||
-            SceneManager.GetActiveScene().name != "DungeonMap")
+            !ExpeditionScenes.IsDungeon())
         {
             readySystem.ResetReadyState();
             return;
@@ -177,6 +253,12 @@ public class HubReturnPortal : NetworkBehaviour
             return;
         }
 
+        if (!PrepareRoute(out string routeReason))
+        {
+            AbortReturn(routeReason);
+            return;
+        }
+
         if (!InventoryTransitionManager.LockParty(participants))
         {
             AbortReturn("Failed to lock inventories.");
@@ -185,7 +267,7 @@ public class HubReturnPortal : NetworkBehaviour
 
         inventoriesLocked = true;
 
-        ReturnInProgress = true;
+        returnOwned = true;
         ownsTransition = true;
 
         phase = ReturnPhase.Synchronizing;
@@ -410,6 +492,58 @@ public class HubReturnPortal : NetworkBehaviour
             }
         }
 
+        string source = SceneManager.GetActiveScene().name;
+        if (source == ExpeditionScenes.Dungeon && exitKind == ExitKind.Automatic)
+        {
+            RoomManager rooms = RoomManager.Instance;
+            bool ordinary = rooms != null && rooms.GenerationComplete &&
+                rooms.ActiveDungeonProfile != null && !rooms.ActiveDungeonProfile.RequiresStoryAccess &&
+                rooms.CurrentExpedition.IsValid;
+            if (ordinary)
+            {
+                string routeError = "EncounterMap missing in Build Profiles.";
+                if (ExpeditionScenes.IsInBuild(ExpeditionScenes.Encounter) &&
+                    ExpeditionEncounterTransfer.TryPrepare(rooms, out routeError))
+                {
+                    BeginTravel(ExpeditionScenes.Encounter, rooms.CurrentExpedition);
+                    return;
+                }
+                if (!fallbackToHubIfEncounterUnavailable)
+                {
+                    AbortReturn(routeError);
+                    return;
+                }
+                Debug.LogWarning("[Expedition] " + routeError + " Safe extraction fallback; no map clear.");
+            }
+        }
+        else if (source == ExpeditionScenes.Encounter && exitKind == ExitKind.Continue)
+        {
+            if (encounterOwner == null || encounterOwner != EncounterMapGenerator.Instance ||
+                !encounterOwner.ArrivalConfirmed ||
+                !encounterOwner.TryGetNextChoice(nextSlot, out var confirmedProfile,
+                    out DungeonTier confirmedTier, out ExpeditionMode confirmedMode) ||
+                nextProfile != confirmedProfile || nextTier != confirmedTier || nextMode != confirmedMode ||
+                nextQuestSnapshot == null || QuestManager.Instance == null ||
+                !ExpeditionScenes.IsInBuild(ExpeditionScenes.Dungeon) ||
+                !ExpeditionSession.TryPrepareNext(encounterOwner.CurrentExpedition, nextProfile,
+                    nextTier, nextMode, out ExpeditionSessionState nextState))
+            {
+                AbortReturn("Next dungeon unavailable.");
+                return;
+            }
+
+            QuestManager.Instance.PrepareExpedition(ExpeditionScenes.Dungeon,
+                nextProfile.profileId, nextQuestSnapshot);
+            BeginTravel(ExpeditionScenes.Dungeon, nextState);
+            return;
+        }
+        else if (source != ExpeditionScenes.Encounter || exitKind != ExitKind.Extract ||
+            encounterOwner == null || !encounterOwner.ArrivalConfirmed)
+        {
+            AbortReturn("Invalid exit route.");
+            return;
+        }
+
         // Register scene completion callbacks before
         // starting the scene transition.
 
@@ -427,10 +561,17 @@ public class HubReturnPortal : NetworkBehaviour
 
         phase = ReturnPhase.Loading;
 
-        var status = manager.SceneManager.LoadScene(
-            hubScene,
-            LoadSceneMode.Single
-        );
+        SceneEventProgressStatus status;
+        try
+        {
+            status = manager.SceneManager.LoadScene(hubScene, LoadSceneMode.Single);
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError("[HubReturnPortal] Uncertain load outcome: " + exception);
+            manager.Shutdown(); // Preserve dungeon markers and do not unlock.
+            return;
+        }
 
         if (status != SceneEventProgressStatus.Started)
         {
@@ -451,6 +592,16 @@ public class HubReturnPortal : NetworkBehaviour
     // ABORT RETURN
     // ==============================
 
+    private void BeginTravel(string scene, ExpeditionSessionState state)
+    {
+        phase = ReturnPhase.Loading;
+        if (!ExpeditionTravel.TryStart(scene, state, participants, out string reason))
+        {
+            phase = ReturnPhase.Synchronizing;
+            AbortReturn(reason);
+        }
+    }
+
     private void AbortReturn(string reason)
     {
         if (!IsServer)
@@ -459,6 +610,17 @@ public class HubReturnPortal : NetworkBehaviour
         Debug.LogWarning(
             "[HubReturnPortal] Return aborted: " + reason
         );
+
+        if (ownsTransition)
+        {
+            ExpeditionEncounterTransfer.Cancel();
+            ExpeditionSession.CancelPending();
+            if (QuestManager.Instance != null) QuestManager.Instance.ClearPreparedExpedition();
+        }
+        nextProfile = null;
+        nextTier = default;
+        nextMode = ExpeditionMode.Normal;
+        nextQuestSnapshot = null;
 
         foreach (PlayerCharacter character in party)
         {
@@ -480,7 +642,7 @@ public class HubReturnPortal : NetworkBehaviour
 
         if (ownsTransition)
         {
-            ReturnInProgress = false;
+            returnOwned = false;
         }
 
         ownsTransition = false;
@@ -493,6 +655,7 @@ public class HubReturnPortal : NetworkBehaviour
         deadline = 0f;
 
         readySystem.ResetReadyState();
+        readySystem.SetQuestBlockReason(reason);
 
         Debug.Log(
             "[HubReturnPortal] Players remain in dungeon."

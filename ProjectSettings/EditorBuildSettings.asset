@@ -15,6 +15,9 @@ EditorBuildSettings:
     path: Assets/Scenes/DungeonMap.unity
     guid: b1426e82ddab95340aaca5f2add81847
   - enabled: 1
+    path: Assets/Scenes/EncounterMap.unity
+    guid: eb1eceb4a23088241afd64e215f4298b
+  - enabled: 1
     path: Assets/Scenes/FokTest.unity
     guid: 31ed2e80189b7914ea39db6feab49994
   m_configObjects:

@@ -227,6 +227,7 @@ MonoBehaviour:
   amount: 1
   prefabToDrop: {fileID: 0}
   dropOffset: {x: 0.5, y: 0.5, z: 0.5}
+  scaleItemAmountInDepth: 1
   spawner: {fileID: 0}
   breakParticlesPrefab: {fileID: 2281307741036615672, guid: 7bb68a2394dfb314db905250a72d3d3a, type: 3}
   particleFadeOutTime: 2.5

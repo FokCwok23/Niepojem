@@ -207,6 +207,7 @@ GameObject:
   - component: {fileID: 6595920280549489350}
   - component: {fileID: 4792503983898758404}
   - component: {fileID: 5034583244103175912}
+  - component: {fileID: -3521028434148673903}
   m_Layer: 6
   m_Name: Ent
   m_TagString: Untagged
@@ -276,7 +277,7 @@ MonoBehaviour:
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
-  m_InScenePlaced: 1
+  m_InScenePlaced: 0
   ActiveSceneSynchronization: 0
   SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
@@ -472,6 +473,8 @@ MonoBehaviour:
   idleChance: 0.7
   idleInterruptRadius: 0
   maxHp: 50
+  scaleStatsInDepthMode: 1
+  debugDepthScaling: 0
   jumpVelocity: 6.5
   jumpCooldown: 1
   obstacleCheckDistance: 0.4
@@ -483,3 +486,28 @@ MonoBehaviour:
   shakeAmount: 0.01
   animator: {fileID: 5064905066963571783}
   alwaysDrawGizmos: 1
+--- !u!114 &-3521028434148673903
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7196737796862330227}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5da95303e7ac90440941bf130952874d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  drops:
+  - item: {fileID: 11400000, guid: e485410b4b0c2744197c51b9be1defea, type: 2}
+    chancePercent: 100
+    minAmount: 1
+    maxAmount: 3
+    minimumDepthStreak: 0
+    scaleChance: 1
+    scaleAmount: 1
+    quality: 0
+  dropOffset: {x: 0, y: 0.5, z: 0}
+  scatterRadius: 0.25
+  spawner: {fileID: 0}
+  debugLog: 0
