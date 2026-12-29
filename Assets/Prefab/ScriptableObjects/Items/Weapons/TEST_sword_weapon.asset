@@ -18,6 +18,8 @@ MonoBehaviour:
   icon: {fileID: -2413806693520163455, guid: ebe73ca9363db456bacf42c025bb4847, type: 3}
   itemType: 0
   rarity: 0
+  tier: 0
+  supportsQuality: 0
   stackable: 0
   maxStackSize: 1
   requiredLevel: 1
@@ -27,7 +29,8 @@ MonoBehaviour:
     dexterity: 0
     intelligence: 0
     vitality: 5
-    luck: 0
+    precision: 0
+    faith: 0
   armor: 0
   magicResistance: 0
   weaponType: 0
@@ -39,10 +42,15 @@ MonoBehaviour:
   dexterityScaling: 0
   intelligenceScaling: 0
   vitalityScaling: 0
-  luckScaling: 0
+  precisionScaling: 0
+  faithScaling: 0
   criticalChance: 5
   criticalMultiplier: 1.5
-  staminaCost: 5
+  staminaCost: 0
   manaCost: 0
+  equippedSprite: {fileID: 0}
+  equippedOffset: {x: 0, y: 0}
+  equippedRotation: 0
+  equippedScale: {x: 1, y: 1}
   weaponPrefab: {fileID: 0}
   projectilePrefab: {fileID: 0}

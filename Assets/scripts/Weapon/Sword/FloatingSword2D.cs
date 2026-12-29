@@ -96,6 +96,7 @@ public class FloatingSword2D : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         equippedWeaponId.OnValueChanged += OnWeaponChanged;
+        if (modernCombat != null) modernCombat.CombatModeChanged += OnCombatModeChanged;
 
         if (IsServer && equipment != null)
         {
@@ -104,12 +105,13 @@ public class FloatingSword2D : NetworkBehaviour
             PublishWeapon();
         }
 
-        SetVisible(HasWeapon);
+        RefreshVisibility();
     }
 
     public override void OnNetworkDespawn()
     {
         equippedWeaponId.OnValueChanged -= OnWeaponChanged;
+        if (modernCombat != null) modernCombat.CombatModeChanged -= OnCombatModeChanged;
 
         if (equipment != null)
         {
@@ -144,7 +146,14 @@ public class FloatingSword2D : NetworkBehaviour
 
     private void OnWeaponChanged(FixedString128Bytes previous, FixedString128Bytes current)
     {
-        SetVisible(current.Length > 0);
+        RefreshVisibility();
+    }
+
+    private void OnCombatModeChanged(bool active) => RefreshVisibility();
+
+    private void RefreshVisibility()
+    {
+        SetVisible(HasWeapon && (modernCombat == null || modernCombat.IsCombatModeActive));
     }
 
     private void SetVisible(bool visible)
@@ -262,6 +271,7 @@ public class FloatingSword2D : NetworkBehaviour
     // ---------- HOVER (all machines) ----------
     private void LateUpdate()
     {
+        if (!IsSpawned || !HasWeapon || (modernCombat != null && !modernCombat.IsCombatModeActive)) return;
         bool attacking = Time.time < attackEndTime;
         if (!attacking) presentationAttack = false;
         bool right = presentationAttack ? presentationFacingRight : facingRight.Value;

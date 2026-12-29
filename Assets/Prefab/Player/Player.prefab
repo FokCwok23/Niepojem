@@ -766,6 +766,8 @@ GameObject:
   - component: {fileID: 510994137781927532}
   - component: {fileID: 5786526163659998290}
   - component: {fileID: 3716941457165903372}
+  - component: {fileID: 1869426527760406591}
+  - component: {fileID: 3810660872998179444}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -868,7 +870,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 2600161397
+  GlobalObjectIdHash: 2187637972
   InScenePlacedSourceGlobalObjectIdHash: 3368930549
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -2608,6 +2610,48 @@ MonoBehaviour:
   bowAnimator: {fileID: 0}
   bowTrigger: Attack
   debugLog: 1
+--- !u!114 &1869426527760406591
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79d12a70aca12f842a93eefdf724526d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  barHeight: 0.065
+  transitionSeconds: 0.18
+  barColor: {r: 0, g: 0, b: 0, a: 1}
+  sortingOrder: 90
+  reticleColor: {r: 0.93, g: 0.96, b: 1, a: 0.95}
+  armLength: 8
+  centerGap: 5
+  thickness: 2
+  showCenterDot: 1
+  hideSystemCursor: 1
+--- !u!114 &3810660872998179444
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 66b35c80eeba90b4f95065a0ffa11dd6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  explorationMaxOffset: 0.75
+  combatMaxOffset: 1.5
+  verticalFactor: 0.6
+  screenDeadZone: 0.08
+  mouseSmoothTime: 0.2
+  maxViewportOffset: 0.22
+  overrideFollowDamping: 1
+  followDamping: 0.22
 --- !u!1 &6837244014075259901
 GameObject:
   m_ObjectHideFlags: 0

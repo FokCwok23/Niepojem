@@ -29,6 +29,17 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     [SerializeField] private Animator bowAnimator;
     [SerializeField] private string bowTrigger = "Attack";
     [SerializeField] private bool debugLog;
+    // Server-owned, synchronized to all clients for weapon presentation.
+    public readonly NetworkVariable<bool> CombatMode = new(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public bool IsCombatModeActive => IsSpawned && CombatMode.Value;
+    public event System.Action<bool> CombatModeChanged;
+    private int combatModeScene = -1;
+    private float nextToggleRequest;
+    private float localNextToggle;
+    private CombatModeOverlay2D modeOverlay;
+    private CombatCameraLook2D cameraLook;
+
     private PlayerEquipment equipment;
     private PlayerStats stats;
     private InventoryTransitionLock transitionLock;
@@ -63,30 +74,70 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         localNextAttack = 0f;
         serverNextAttack = 0f;
         nextServerRequest = 0f;
+        nextToggleRequest = 0f;
+        localNextToggle = 0f;
         uiScene = -1;
         nextUiLookup = 0f;
-        if (IsServer && terrainLayers.value == 0)
-            Debug.LogWarning("[Combat] Terrain Layers is empty. Set it to the same Ground layers as your player.", this);
+        CombatMode.OnValueChanged += OnCombatModeValueChanged;
+        if (IsServer)
+        {
+            CombatMode.Value = false;
+            combatModeScene = -1;
+            if (terrainLayers.value == 0)
+                Debug.LogWarning("[Combat] Terrain Layers is empty. Set it to the same Ground layers as your player.", this);
+        }
+        // These are plain MonoBehaviours: no additional NGO network components.
+        // On an existing prefab the update works immediately, even before optional setup tool.
+        if (IsClient && IsOwner)
+        {
+            modeOverlay = GetComponent<CombatModeOverlay2D>();
+            if (modeOverlay == null) modeOverlay = gameObject.AddComponent<CombatModeOverlay2D>();
+            cameraLook = GetComponent<CombatCameraLook2D>();
+            if (cameraLook == null) cameraLook = gameObject.AddComponent<CombatCameraLook2D>();
+        }
+        CombatModeChanged?.Invoke(CombatMode.Value);
     }
 
     private Vector2 Origin => (Vector2)transform.position + originOffset;
 
-    private bool LocalUIBlocked()
+    public bool IsModalUIOpen()
     {
         if (PauseMenu.IsPaused || DungeonMapSelectionUI.IsOpen) return true;
-        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return true;
         if (inventoryUI != null && inventoryUI.IsOpen) return true;
         if (questCanvas != null && ((questCanvas.journalPanel != null && questCanvas.journalPanel.activeInHierarchy) ||
             (questCanvas.dialoguePanel != null && questCanvas.dialoguePanel.activeInHierarchy))) return true;
         return false;
     }
 
+    public bool IsLocalInputBlocked() =>
+        IsModalUIOpen() || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
+
+    public bool LocalPresentationAllowed => IsSpawned && IsOwner && IsClient &&
+        stats != null && stats.IsInitialized.Value && stats.IsAlive &&
+        transitionLock != null && transitionLock.CanModifyInventory && !IsModalUIOpen();
+
+    private void OnCombatModeValueChanged(bool previous, bool current)
+    {
+        CombatModeChanged?.Invoke(current);
+        if (!current && IsServer && pendingAttack != null)
+        {
+            StopCoroutine(pendingAttack);
+            pendingAttack = null;
+        }
+    }
+
     private void Update()
     {
+        // Server automatically leaves combat on death, disconnection/transition or a new scene.
+        // This runs for remote-owned players too.
+        if (IsServer && IsSpawned && CombatMode.Value && !ServerCanContinue(combatModeScene))
+        {
+            CombatMode.Value = false;
+            combatModeScene = -1;
+        }
         if (!IsSpawned || !IsOwner || !IsClient || stats == null || !stats.IsInitialized.Value ||
             !stats.IsAlive || transitionLock == null || !transitionLock.CanModifyInventory ||
-            equipment == null || !equipment.IsEquipmentInitialized.Value ||
-            (blockWhileDashing && movement != null && movement.IsDashLocked)) return;
+            equipment == null || !equipment.IsEquipmentInitialized.Value) return;
 
         int sceneHandle = SceneManager.GetActiveScene().handle;
         if (uiScene != sceneHandle || Time.unscaledTime >= nextUiLookup)
@@ -100,8 +151,18 @@ public sealed class PlayerCombat2D : NetworkBehaviour
             if (changedScene || questCanvas == null)
                 questCanvas = FindFirstObjectByType<QuestCanvasView>(FindObjectsInactive.Include);
         }
-        if (aimCamera == null || Mouse.current == null || LocalUIBlocked()) return;
+        if (Mouse.current == null || !Application.isFocused || IsLocalInputBlocked()) return;
         var mouse = Mouse.current;
+
+        // RMB toggles; LMB never implicitly enables mode.
+        if (mouse.rightButton.wasPressedThisFrame && Time.unscaledTime >= localNextToggle)
+        {
+            localNextToggle = Time.unscaledTime + .2f;
+            RequestCombatModeRpc(!CombatMode.Value);
+            return;
+        }
+        if (!CombatMode.Value || aimCamera == null ||
+            (blockWhileDashing && movement != null && movement.IsDashLocked)) return;
         if (!(holdToAttack ? mouse.leftButton.isPressed : mouse.leftButton.wasPressedThisFrame) ||
             Time.time < localNextAttack) return;
 
@@ -112,10 +173,26 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (!plane.Raycast(ray, out float distance)) return;
         Vector2 direction = (Vector2)ray.GetPoint(distance) - Origin;
         if (direction.sqrMagnitude < .0001f) return;
-        // Short local request throttle, then the accepted server attack supplies the cooldown.
-        // If a request arrives slightly before the host's deadline, holding LMB retries.
         localNextAttack = Time.time + .12f;
         RequestAttackRpc(direction.normalized);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void RequestCombatModeRpc(bool desired, RpcParams rpc = default)
+    {
+        if (!IsServer || !IsSpawned || rpc.Receive.SenderClientId != OwnerClientId ||
+            Time.unscaledTime < nextToggleRequest) return;
+        nextToggleRequest = Time.unscaledTime + .15f;
+        if (!desired)
+        {
+            CombatMode.Value = false;
+            combatModeScene = -1;
+            return;
+        }
+        int sceneHandle = SceneManager.GetActiveScene().handle;
+        if (!ServerCanContinue(sceneHandle) || equipment == null || !equipment.IsEquipmentInitialized.Value) return;
+        combatModeScene = sceneHandle;
+        CombatMode.Value = true;
     }
 
     private static bool Supported(WeaponData weapon) => weapon != null &&
@@ -149,7 +226,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (rpc.Receive.SenderClientId != OwnerClientId || !IsServer || !IsSpawned ||
             Time.unscaledTime < nextServerRequest) return;
         nextServerRequest = Time.unscaledTime + .035f;
-        if (Time.time < serverNextAttack || pendingAttack != null ||
+        if (!CombatMode.Value || Time.time < serverNextAttack || pendingAttack != null ||
             !CombatHitRules2D.Finite(aim.x) || !CombatHitRules2D.Finite(aim.y) ||
             aim.sqrMagnitude < .01f || aim.sqrMagnitude > 4f) return;
         int sceneHandle = SceneManager.GetActiveScene().handle;
@@ -175,21 +252,16 @@ public sealed class PlayerCombat2D : NetworkBehaviour
             }
         }
 
-        int stamina = Mathf.Max(0, weapon.staminaCost);
+        // Basic attacks never spend stamina. WeaponData.staminaCost remains for future skills.
         int mana = Mathf.Max(0, weapon.manaCost);
-        if (stats.CurrentStamina.Value < stamina || stats.CurrentMana.Value < mana) return;
+        if (stats.CurrentMana.Value < mana) return;
         float criticalChance = CombatHitRules2D.Finite(weapon.criticalChance) ? Mathf.Clamp(weapon.criticalChance,0,100) : 0f;
         float criticalMultiplier = CombatHitRules2D.Finite(weapon.criticalMultiplier) ? Mathf.Clamp(weapon.criticalMultiplier,1f,100f) : 1f;
         bool critical = criticalChance >= 100f || (criticalChance > 0f && UnityEngine.Random.value * 100f < criticalChance);
         damage = Mathf.Min(10000000f, damage * (critical ? criticalMultiplier : 1f));
         if (damage <= 0 || !CombatHitRules2D.Finite(damage)) return;
 
-        if (stamina > 0 && !stats.UseStamina(stamina)) return;
-        if (mana > 0 && !stats.UseMana(mana))
-        {
-            if (stamina > 0) stats.RestoreStamina(stamina);
-            return;
-        }
+        if (mana > 0 && !stats.UseMana(mana)) return;
         float cooldown = Cooldown(weapon);
         float configuredWindup = weapon.weaponType == WeaponType.Sword ? swordWindup : bowWindup;
         float windup = Mathf.Clamp(CombatHitRules2D.Finite(configuredWindup) ? configuredWindup : .1f,
@@ -210,7 +282,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     {
         yield return new WaitForSeconds(windup);
         pendingAttack = null;
-        if (!ServerCanContinue(sceneHandle)) yield break;
+        if (!CombatMode.Value || !ServerCanContinue(sceneHandle)) yield break;
         // A weapon swap during windup cancels the queued attack, rather than producing a free hit.
         var now = equipment.GetEquippedWeapon();
         if (now == null || now.instanceId != weaponInstanceId) yield break;
@@ -307,6 +379,10 @@ public sealed class PlayerCombat2D : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        CombatMode.OnValueChanged -= OnCombatModeValueChanged;
+        if (modeOverlay != null) modeOverlay.ResetPresentation();
+        if (cameraLook != null) cameraLook.RestoreCamera();
+        CombatModeChanged?.Invoke(false);
         StopAllCoroutines();
         pendingAttack = null;
         meleeResults.Clear(); wallResults.Clear(); struck.Clear();

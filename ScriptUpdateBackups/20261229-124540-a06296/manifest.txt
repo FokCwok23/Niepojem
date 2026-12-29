@@ -1,0 +1,6 @@
+REPLACED Assets/scripts/Weapon/Sword/FloatingSword2D.cs
+REPLACED Assets/scripts/Combat/PlayerCombat2D.cs
+REPLACED Assets/scripts/Items/PlayerEquipmentVisuals.cs
+ADDED Assets/scripts/ExpeditionUpdate/CombatCameraLook2D.cs
+ADDED Assets/scripts/ExpeditionUpdate/CombatModeOverlay2D.cs
+ADDED Assets/scripts/ExpeditionUpdate/Editor/CombatModeSetupTool.cs

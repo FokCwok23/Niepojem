@@ -46,7 +46,7 @@ MonoBehaviour:
   faithScaling: 0
   criticalChance: 10
   criticalMultiplier: 1.5
-  staminaCost: 5
+  staminaCost: 0
   manaCost: 0
   equippedSprite: {fileID: 21300000, guid: 4a386e07fbe74484d883db62c5b7ea02, type: 3}
   equippedOffset: {x: 0, y: 0}

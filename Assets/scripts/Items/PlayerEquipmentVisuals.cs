@@ -20,6 +20,7 @@ public class PlayerEquipmentVisuals : NetworkBehaviour
     [SerializeField] private bool followBodyFlip = true;
 
     private PlayerEquipment equipment;
+    private PlayerCombat2D combat;
 
     private NetworkVariable<FixedString128Bytes> helmetId =
         new(
@@ -80,6 +81,7 @@ public class PlayerEquipmentVisuals : NetworkBehaviour
     private void Awake()
     {
         equipment = GetComponent<PlayerEquipment>();
+        combat = GetComponent<PlayerCombat2D>();
 
         if (database == null && equipment != null)
             database = equipment.Database;
@@ -162,6 +164,7 @@ public class PlayerEquipmentVisuals : NetworkBehaviour
         leggingsId.OnValueChanged += OnVisualChanged;
 
         weaponId.OnValueChanged += OnVisualChanged;
+        if (combat != null) combat.CombatModeChanged += OnCombatModeChanged;
 
         facingLeft.OnValueChanged += OnFacingChanged;
 
@@ -193,6 +196,7 @@ public class PlayerEquipmentVisuals : NetworkBehaviour
         leggingsId.OnValueChanged -= OnVisualChanged;
 
         weaponId.OnValueChanged -= OnVisualChanged;
+        if (combat != null) combat.CombatModeChanged -= OnCombatModeChanged;
 
         facingLeft.OnValueChanged -= OnFacingChanged;
 
@@ -420,8 +424,21 @@ public class PlayerEquipmentVisuals : NetworkBehaviour
         renderer.enabled = true;
     }
 
+    private void OnCombatModeChanged(bool active)
+    {
+        if (!referencesValid || !IsSpawned) return;
+        RefreshWeapon();
+        ApplyWeaponTransform();
+    }
+
     private void RefreshWeapon()
     {
+        if (combat != null && !combat.IsCombatModeActive)
+        {
+            weaponRenderer.enabled = false;
+            weaponRenderer.sprite = null;
+            return;
+        }
         WeaponData weapon =
             GetItemData(weaponId.Value) as WeaponData;
 
