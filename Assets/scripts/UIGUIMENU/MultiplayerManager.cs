@@ -81,7 +81,7 @@ public class MultiplayerManager : MonoBehaviour
     {
         bool localHost = request.ClientNetworkId == NetworkManager.ServerClientId;
         bool hubOpen = SceneManager.GetActiveScene().name == "MapaHUB" &&
-            !DungeonPortal.EntryInProgress && !HubReturnPortal.ReturnInProgress;
+            !DungeonPortal.EntryInProgress && !HubReturnPortal.ReturnInProgress && !SafeLocationTravel.IsLoading;
         bool accepted = localHost || hubOpen;
 
         response.Approved = accepted;

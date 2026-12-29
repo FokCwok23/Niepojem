@@ -286,8 +286,7 @@ public partial class PlayerCharacter : NetworkBehaviour
             character.isInDungeon ||
             CharacterSaveSystem.IsDungeonLocked(
                 character.characterId) ||
-            SceneManager.GetActiveScene().name !=
-                "MapaHUB")
+            !ExpeditionScenes.IsSafe())
             return;
 
         if (IsTransitionLocked())
@@ -443,7 +442,8 @@ bool inventoryChanged =
                serverReturnSavePending ||
                localReturnSavePending ||
                DungeonPortal.EntryInProgress ||
-               HubReturnPortal.ReturnInProgress;
+               HubReturnPortal.ReturnInProgress ||
+               SafeLocationTravel.IsLoading;
     }
 
     // ==============================
@@ -840,6 +840,8 @@ bool inventoryChanged =
             character.isPermanentlyDead ||
             DungeonPortal.EntryInProgress ||
             HubReturnPortal.ReturnInProgress ||
+            SafeLocationTravel.IsLoading ||
+            SceneManager.GetActiveScene().name == ExpeditionScenes.City ||
             ExpeditionScenes.IsDungeon())
             return false;
 
@@ -1088,8 +1090,7 @@ if (!equipment.LoadServerEquipment(
             serverCharacter == null ||
             database == null ||
             IsTransitionLocked() ||
-            (scene != "MapaHUB" &&
-             !ExpeditionScenes.IsDungeon(scene)) ||
+            !ExpeditionScenes.IsGameplay(scene) ||
             revision != AllocationRevision.Value ||
             strength < 0 ||
             dexterity < 0 ||
@@ -1465,8 +1466,7 @@ if (!equipment.LoadServerEquipment(
         if (character == null ||
             character.isInDungeon ||
             IsTransitionLocked() ||
-            SceneManager.GetActiveScene().name !=
-                "MapaHUB" ||
+            !ExpeditionScenes.IsSafe() ||
             CharacterSaveSystem.IsDungeonLocked(
                 character.characterId))
             return false;
@@ -1517,8 +1517,7 @@ if (!equipment.LoadServerEquipment(
             character.isInDungeon ||
             transitionLock == null ||
             !transitionLock.IsLocked.Value ||
-            SceneManager.GetActiveScene().name !=
-                "MapaHUB" ||
+            !ExpeditionScenes.IsSafe() ||
             CharacterSaveSystem.IsDungeonLocked(
                 character.characterId))
             return false;
@@ -1725,6 +1724,8 @@ character.equipmentSave =
             manager.ShutdownInProgress)
             return false;
 
+        // Snapshot quest changes while still on the source floor and locked.
+        StageExtractionQuestProgress();
         serverReturnRevision = revision;
         serverReturnCapacity = capacity;
         serverReturnHash = hash;
@@ -1734,6 +1735,12 @@ character.equipmentSave =
     }
 
     public void CancelHubReturn()
+    {
+        ClearServerExtractionQuestProgress();
+        DetachHubReturnCallback();
+    }
+
+    private void DetachHubReturnCallback()
     {
         if (!returnPending)
             return;
@@ -1765,7 +1772,8 @@ character.equipmentSave =
             mode != LoadSceneMode.Single)
             return;
 
-        CancelHubReturn();
+        // The successful scene callback must keep staged quest records.
+        DetachHubReturnCallback();
 
         if (!IsServer || !IsSpawned)
             return;
@@ -1787,6 +1795,8 @@ character.equipmentSave =
         serverReturnDeadline =
             Time.realtimeSinceStartup +
             transitionSaveTimeout;
+
+        SendExtractionQuestRecords(serverReturnRevision);
 
         CompleteHubReturnRpc(
             serverReturnRevision,
@@ -1964,6 +1974,15 @@ character.equipmentSave =
 
         pendingSave.gold = returnGold;
 
+        // Include extraction objective progress in the SAME safe-return save.
+        // On failed/aborted travel, the live journal is never modified.
+        if (!TryApplyExtractionRecordsToSave(pendingSave))
+        {
+            Debug.LogError("[QuestGameplay] Incomplete extraction quest batch.");
+            FinishLocalReturnSave(false);
+            return;
+        }
+
         if (!CharacterSaveSystem.CompleteDungeon(
             pendingSave,
             database))
@@ -1998,6 +2017,8 @@ character.equipmentSave =
             return;
 
         localReturnSavePending = false;
+
+        ClearLocalExtractionQuestProgress();
 
         ConfirmHubReturnSaveRpc(
             success,
@@ -2101,6 +2122,7 @@ if (serverCharacter != null)
     );
 
     serverCharacter.isInDungeon = false;
+    CommitConfirmedExtractionQuestProgress();
 }
 
         if (!transitionLock.CompleteHubReturn())
@@ -2110,6 +2132,10 @@ if (serverCharacter != null)
         }
 
         serverReturnSavePending = false;
+
+        // The owner has saved and the host verified the return.
+        // Shared HUB progress counts the expedition once, not once per player.
+        ReportConfirmedSharedExtraction();
 
         Debug.Log(
             $"[TransitionSave] Player {OwnerClientId} " +
@@ -2140,6 +2166,7 @@ if (serverCharacter != null)
             return;
 
         serverReturnSavePending = false;
+        ClearServerExtractionQuestProgress();
 
         Debug.LogError(
             $"[TransitionSave] Player {OwnerClientId} " +
@@ -2167,6 +2194,9 @@ if (serverCharacter != null)
 
     private void ResetTransitionSave()
     {
+        ResetSafeTravelSave();
+        ClearServerExtractionQuestProgress();
+        ClearLocalExtractionQuestProgress();
         serverReturnSavePending = false;
         localReturnSavePending = false;
 
@@ -2215,7 +2245,7 @@ if (serverCharacter != null)
 
     public bool SaveDisconnectResources(ulong revision, int capacity, FixedString128Bytes hash)
     {
-        if (SceneManager.GetActiveScene().name == "MapaHUB")
+        if (ExpeditionScenes.IsSafe())
             return SaveHubResources(revision, capacity, hash);
         var character = GetLocalLivingCharacter();
         if (character == null || !character.isInDungeon || transitionLock == null ||

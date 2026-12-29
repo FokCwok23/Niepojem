@@ -100,10 +100,8 @@ public class SafeDisconnect : NetworkBehaviour
                stats != null &&
                stats.IsInitialized.Value &&
                stats.IsAlive &&
-               (SceneManager.GetActiveScene().name == "MapaHUB" ||
-                 ExpeditionScenes.IsDungeon()) &&
-               !DungeonPortal.EntryInProgress &&
-               !HubReturnPortal.ReturnInProgress;
+               ExpeditionScenes.IsGameplay() &&
+               !DungeonPortal.EntryInProgress && !HubReturnPortal.ReturnInProgress && !SafeLocationTravel.IsLoading;
     }
 
     // ==============================

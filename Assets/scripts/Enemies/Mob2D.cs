@@ -76,6 +76,11 @@ public class Mob2D : NetworkBehaviour, IDamageable
     [Header("Health")]
     [SerializeField] private float maxHp = 50f;
 
+    [Header("Quest Identity (optional)")]
+    [Tooltip("Stable quest target ID, e.g. tree_slam. Empty = no kill quest credit.")]
+    [SerializeField] private string questEnemyId;
+    [SerializeField] private QuestEnemyRank questEnemyRank = QuestEnemyRank.Enemy;
+
     [Header("Depth Scaling")]
     [Tooltip("Only T3 Depth changes this mob's HP and damage. Leave enabled for ordinary enemies.")]
     [SerializeField] private bool scaleStatsInDepthMode = true;
@@ -429,10 +434,10 @@ public class Mob2D : NetworkBehaviour, IDamageable
         }
  
         hp.Value = Mathf.Max(0f, hp.Value - info.amount);
-        if (hp.Value <= 0f) Die();
+        if (hp.Value <= 0f) Die(info.source);
     }
  
-    private void Die()
+    private void Die(GameObject lethalSource)
     {
         fleeTimer = 0f;
         EndIdle();
@@ -443,6 +448,16 @@ public class Mob2D : NetworkBehaviour, IDamageable
         isDead.Value = true;
         isWalking.Value = false;
         StopHorizontal();
+        // The real lethal hit is the only source of quest kill credit.
+        // Never credit despawn, an environmental death, or a client claim.
+        try
+        {
+            QuestManager.Instance?.ReportMobKill(this, lethalSource, questEnemyId, questEnemyRank);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception, this);
+        }
         Died?.Invoke(this);
         if (NetworkObject.IsSpawned) NetworkObject.Despawn();
     }

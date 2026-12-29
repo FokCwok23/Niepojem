@@ -18,7 +18,8 @@ public class InventoryTransitionLock : NetworkBehaviour
         IsSpawned &&
         !IsLocked.Value &&
         !DungeonPortal.EntryInProgress &&
-        !HubReturnPortal.ReturnInProgress;
+        !HubReturnPortal.ReturnInProgress &&
+        !SafeLocationTravel.IsLoading;
 
     // ==============================
     // NETWORK LIFECYCLE
@@ -133,6 +134,11 @@ public class InventoryTransitionLock : NetworkBehaviour
         if (stats == null ||
             !stats.IsInitialized.Value ||
             !stats.IsAlive)
+            return;
+
+        // A safe-location transfer has its own confirmed save and roster monitor.
+        // Do not unlock or start the dungeon extraction protocol here.
+        if (SafeLocationTravel.IsLoading && ExpeditionScenes.IsSafe(sceneName))
             return;
 
         // Chained expeditions keep the lock until the host monitor has

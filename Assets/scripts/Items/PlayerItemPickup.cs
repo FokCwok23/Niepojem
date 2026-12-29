@@ -190,6 +190,9 @@ public class PlayerItemPickup : NetworkBehaviour
             }
 
             int originalAmount = stack.amount;
+            string questItemId = stack.item.itemId;
+            bool countsForCollect = !worldItem.WasDroppedByPlayer;
+
 
             // From this point an exception could occur
             // after inventory data has already changed.
@@ -220,6 +223,21 @@ public class PlayerItemPickup : NetworkBehaviour
             }
 
             releaseReservation = true;
+
+            // Count only a finalized, real pickup, and only the actual amount.
+            // Recollecting items dropped by any player never grants credit.
+            if (countsForCollect)
+            {
+                try
+                {
+                    QuestManager.Instance?.ReportCommittedPickup(
+                        GetComponent<PlayerCharacter>(), questItemId, pickedAmount);
+                }
+                catch (System.Exception exception)
+                {
+                    Debug.LogException(exception, this);
+                }
+            }
 
             // Notify only when some items remain.
 

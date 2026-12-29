@@ -27,6 +27,10 @@ public class WorldItem : NetworkBehaviour
 public NetworkVariable<int> Quality = new();
     private WorldItemData worldItemData;
 
+    // Server-only provenance; not reset when temporary pickup protection expires.
+    // SpawnDroppedItem calls SetPickupProtection before spawning the item.
+    public bool WasDroppedByPlayer { get; private set; }
+
     private bool hasPickupProtection;
     private ulong protectedClientId;
     private float protectionEndTime;
@@ -54,6 +58,7 @@ public NetworkVariable<int> Quality = new();
             return false;
 
         worldItemData = new WorldItemData(CloneStack(stack));
+        WasDroppedByPlayer = false;
         return true;
     }
 
@@ -66,6 +71,7 @@ public NetworkVariable<int> Quality = new();
         if (manager == null || !manager.IsServer)
             return;
 
+        WasDroppedByPlayer = true;
         hasPickupProtection = duration > 0f;
         protectedClientId = clientId;
         protectionEndTime = Time.unscaledTime + Mathf.Max(0f, duration);

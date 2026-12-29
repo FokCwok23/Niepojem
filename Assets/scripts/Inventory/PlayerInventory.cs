@@ -1640,6 +1640,7 @@ quality =
         switch (sceneName)
         {
             case "MapaHUB":
+            case "City":
                 isInDungeon = false;
                 return true;
 

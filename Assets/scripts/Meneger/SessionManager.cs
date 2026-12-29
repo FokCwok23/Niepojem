@@ -175,8 +175,8 @@ public class SessionManager : MonoBehaviour
             return false;
 
         string scene = SceneManager.GetActiveScene().name;
-        if (scene != "MapaHUB" && !ExpeditionScenes.IsDungeon(scene)) return false;
-        if (DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress) return false;
+        if (!ExpeditionScenes.IsGameplay(scene)) return false;
+        if (DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress || SafeLocationTravel.IsLoading) return false;
         // Host must prepare other players even if its own character is downed.
         if (manager.IsHost) return true;
         var character = GameSession.SelectedCharacter;

@@ -16,6 +16,14 @@ public class QuestManager : MonoBehaviour
     private QuestExpeditionSnapshot preparedExpedition;
     private string preparedScene;
     private string preparedProfile;
+    private string lastSharedExtractionRunId;
+
+    [Header("Gameplay Events")]
+    [Tooltip("Nearby living party members also receive personal kill quest credit.")]
+    [SerializeField] private bool shareNearbyKillCredit = true;
+    [SerializeField, Min(0f)] private float nearbyKillCreditRadius = 30f;
+    [SerializeField] private bool debugGameplayEvents;
+
 
     [Header("Host-only Inspector tests")]
     [SerializeField] private ulong debugClientId;
@@ -48,6 +56,7 @@ public class QuestManager : MonoBehaviour
         if (!IsServerReady)
         {
             hubProgress = null;
+            lastSharedExtractionRunId = null;
             players.Clear();
             nextHubRescueReconcile = 0f;
             ClearPreparedExpedition();
@@ -294,6 +303,136 @@ public class QuestManager : MonoBehaviour
 
         return Commit(player, hub, next, changes, out reason);
     }
+
+    // SERVER ONLY: bound to the final lethal hit of a spawned Mob2D.
+    // Nearby living party members may advance their own accepted objective.
+    // The shared HUB quest counter receives exactly one event per kill.
+    internal void ReportMobKill(Mob2D mob, GameObject lethalSource, string enemyId,
+        QuestEnemyRank rank)
+    {
+        if (!IsServerReady || mob == null || !mob.IsServer || !mob.IsSpawned ||
+            !mob.IsDead || lethalSource == null || !ItemDatabase.IsValidItemId(enemyId) ||
+            !QuestGameplayEvents.TryGetKillType(rank, out QuestObjectiveType type))
+            return;
+
+        PlayerCharacter killer = lethalSource.GetComponentInParent<PlayerCharacter>();
+        if (killer == null || !players.Contains(killer) || !killer.CanChangeQuestsServer)
+            return;
+
+        ReportGameplayObjective(killer, false, type, enemyId, 1);
+        if (shareNearbyKillCredit && ExpeditionScenes.IsDungeon())
+        {
+            float radius = Mathf.Max(0f, nearbyKillCreditRadius);
+            // Snapshot the registry in case another callback removes a player.
+            foreach (PlayerCharacter player in new List<PlayerCharacter>(players))
+            {
+                if (player == null || player == killer || !player.CanChangeQuestsServer)
+                    continue;
+                if (Vector2.Distance(player.transform.position, mob.transform.position) <= radius)
+                    ReportGameplayObjective(player, false, type, enemyId, 1);
+            }
+        }
+        ReportGameplayObjective(killer, true, type, enemyId, 1);
+    }
+
+    // SERVER ONLY: PlayerItemPickup calls this AFTER both inventory insertion
+    // and CompletePickup succeed, with the amount actually inserted.
+    internal void ReportCommittedPickup(PlayerCharacter player, string itemId, int amount)
+    {
+        if (!IsServerReady || player == null || !player.CanChangeQuestsServer ||
+            !players.Contains(player) || !ItemDatabase.IsValidItemId(itemId) || amount <= 0)
+            return;
+        ReportGameplayObjective(player, false, QuestObjectiveType.CollectItem, itemId, amount);
+        ReportGameplayObjective(player, true, QuestObjectiveType.CollectItem, itemId, amount);
+    }
+
+    private void ReportGameplayObjective(PlayerCharacter player, bool hub,
+        QuestObjectiveType type, string targetId, int amount)
+    {
+        if (ReportObjectiveEvent(player, hub, type, targetId, amount, out string reason))
+        {
+            if (debugGameplayEvents)
+                Debug.Log($"[QuestGameplay] {(hub ? "HUB" : "Personal")} {type} {targetId} +{amount} (player {player.OwnerClientId})");
+        }
+        else if (reason != "No matching active objective.")
+            Debug.LogWarning("[QuestGameplay] Event rejected: " + reason, this);
+    }
+
+    private List<QuestRecord> ApplyExtractionObjectives(QuestProgressData next, bool hub, string profileId)
+    {
+        var changes = new List<QuestRecord>();
+        foreach (QuestRecord record in next.records)
+        {
+            QuestData quest = database.GetQuest(record.questId);
+            if (quest != null && quest.IsSharedHubQuest == hub &&
+                QuestGameplayEvents.ApplyExtraction(record, quest, profileId))
+                changes.Add(record);
+        }
+        return changes;
+    }
+
+    // SERVER ONLY: evaluate on a copy while the party is locked. No mutation,
+    // message or disk save occurs until the actual extraction succeeds.
+    internal bool TryPrepareExtractionQuest(PlayerCharacter player, string profileId,
+        out QuestProgressData next, out List<QuestRecord> changes, out string reason)
+    {
+        next = null;
+        changes = null;
+        if (!EnsureReady(out reason))
+            return false;
+        if (player == null || !players.Contains(player) || !player.CanStageExtractionQuestServer)
+        {
+            reason = "Player is not ready for a locked extraction.";
+            return false;
+        }
+
+        QuestProgressData snapshot = player.GetServerPersonalQuestProgress();
+        if (snapshot == null)
+        {
+            reason = "Missing personal quest journal.";
+            return false;
+        }
+        if (!QuestProgressData.ValidateDefinitions(snapshot,
+                database, false, player.GetServerCharacter()?.destinyId, out reason))
+            return false;
+
+        changes = ApplyExtractionObjectives(snapshot, false, profileId);
+        if (!QuestProgressData.ValidateDefinitions(snapshot, database, false,
+                player.GetServerCharacter()?.destinyId, out reason))
+            return false;
+        // An unchanged journal does not need to be sent or overwritten.
+        next = changes.Count > 0 ? snapshot : null;
+        reason = null;
+        return true;
+    }
+
+    // SERVER ONLY: after a party member has completed their safe HUB save.
+    // One shared update per expedition, regardless of party size. A failed
+    // write is not marked as credited, so another confirmation may retry it.
+    internal void ReportConfirmedExtraction(PlayerCharacter player, ExpeditionSessionState session)
+    {
+        if (!session.IsValid || !EnsureReady(out _) || player == null ||
+            !players.Contains(player) || !player.IsSpawned || !player.IsServer ||
+            SceneManager.GetActiveScene().name != ExpeditionScenes.Hub ||
+            player.GetServerCharacter() == null || player.GetServerCharacter().isInDungeon ||
+            lastSharedExtractionRunId == session.runId)
+            return;
+
+        QuestProgressData next = hubProgress.Copy();
+        List<QuestRecord> changes = ApplyExtractionObjectives(next, true, session.profileId);
+        if (changes.Count > 0 && !Commit(player, true, next, changes, out string reason))
+        {
+            Debug.LogWarning("[QuestGameplay] HUB extraction progress save failed: " + reason, this);
+            return;
+        }
+
+        lastSharedExtractionRunId = session.runId;
+        if (debugGameplayEvents)
+            Debug.Log($"[QuestGameplay] Confirmed extraction {session.profileId} ({session.runId}), shared changes: {changes.Count}", this);
+    }
+
+    [ContextMenu("Quest Debug/Test Gameplay Integration")]
+    private void DebugTestGameplayIntegration() => QuestGameplayIntegrationSelfTest.Run();
 
     // SERVER ONLY: called after the target NPC and interaction range are validated.
     public bool TryFinishDialogueObjective(PlayerCharacter player, string id,
