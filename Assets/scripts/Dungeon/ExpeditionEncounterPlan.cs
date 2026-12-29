@@ -251,6 +251,7 @@ internal static class ExpeditionEncounterTransfer
             return false;
 
         Cancel(); // Never keep a stale plan after a failed reroll.
+        if (!DungeonObjectiveDirector.CanExit(rooms, out _, out reason)) return false;
         var random = new System.Random(UnityEngine.Random.Range(1, int.MaxValue));
         if (!ExpeditionEncounterPlan.TryRoll(rooms.ActiveDungeonProfile,
             rooms.CurrentExpedition, random, out var plan, out reason, rooms.IsRegisteredTier)) return false;

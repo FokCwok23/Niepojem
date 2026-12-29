@@ -18,11 +18,14 @@ public struct ExpeditionSessionState
     // Current consecutive Depth challenge number. On arrival at the encounter
     // it is the number of completed consecutive Depth floors.
     public int depthStreak;
+    public ExpeditionTimeOfDay timeOfDay;
+    public int weatherIndex;
 
     public bool IsValid =>
         Guid.TryParseExact(runId, "N", out Guid run) && run != Guid.Empty &&
         Guid.TryParseExact(floorId, "N", out Guid floor) && floor != Guid.Empty &&
         Enum.IsDefined(typeof(DungeonTier), startingTier) &&
+        Enum.IsDefined(typeof(ExpeditionTimeOfDay), timeOfDay) && weatherIndex >= -1 &&
         DungeonExpeditionRoller.IsValidRun(tier, mode, depth) &&
         (int)tier <= (int)startingTier &&
         (mode == ExpeditionMode.Normal ? depthStreak == 0 :
@@ -37,9 +40,9 @@ public struct ExpeditionSessionState
     public int PoolDepth => IsDepthMode ? depthStreak : 1;
 
     internal static ExpeditionSessionState First(QuestDungeonProfile profile,
-        DungeonTier tier, ExpeditionMode mode)
+        DungeonTier tier, ExpeditionMode mode, ExpeditionTimeOfDay time = ExpeditionTimeOfDay.Day)
     {
-        return new ExpeditionSessionState
+        var state = new ExpeditionSessionState
         {
             runId = Guid.NewGuid().ToString("N"),
             floorId = Guid.NewGuid().ToString("N"),
@@ -48,8 +51,12 @@ public struct ExpeditionSessionState
             startingTier = tier,
             mode = mode,
             depth = 1,
-            depthStreak = mode == ExpeditionMode.Depth ? 1 : 0
+            depthStreak = mode == ExpeditionMode.Depth ? 1 : 0,
+            timeOfDay = profile == null || profile.RequiresStoryAccess ? ExpeditionTimeOfDay.Day : time,
+            weatherIndex = -1
         };
+        state.weatherIndex = ExpeditionGameplayCatalog.RollWeather(state);
+        return state;
     }
 
     internal bool TryNext(QuestDungeonProfile target, DungeonTier targetTier,
@@ -80,6 +87,7 @@ public struct ExpeditionSessionState
         next.mode = targetMode;
         next.depth = depth + 1;
         next.depthStreak = targetMode == ExpeditionMode.Depth ? depthStreak + 1 : 0;
+        next.weatherIndex = ExpeditionGameplayCatalog.RollWeather(next);
         return next.IsValid;
     }
 
@@ -100,9 +108,9 @@ public static class ExpeditionSession
     private static void ResetStatics() => CancelPending();
 
     internal static bool TryPrepareStart(QuestDungeonProfile profile, DungeonTier tier,
-        ExpeditionMode mode, string sceneName)
+        ExpeditionMode mode, string sceneName, ExpeditionTimeOfDay time = ExpeditionTimeOfDay.Day)
     {
-        if (!CanPrepare("MapaHUB", sceneName)) return false;
+        if (!Enum.IsDefined(typeof(ExpeditionTimeOfDay), time) || !CanPrepare("MapaHUB", sceneName)) return false;
         if (profile == null)
         {
             if (tier != DungeonTier.T1 || mode != ExpeditionMode.Normal) return false;
@@ -110,7 +118,7 @@ public static class ExpeditionSession
         else if (!profile.IsValidId || !profile.SupportsExpedition(tier, mode))
             return false;
 
-        Stage(ExpeditionSessionState.First(profile, tier, mode), sceneName);
+        Stage(ExpeditionSessionState.First(profile, tier, mode, time), sceneName);
         return true;
     }
 

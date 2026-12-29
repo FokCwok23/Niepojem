@@ -45,6 +45,14 @@ public class HubReturnPortal : NetworkBehaviour
         configuredLabel = label;
     }
 
+    internal bool CanReadyForObjective(out string reason)
+    {
+        reason = "";
+        if (gameObject.scene.name != ExpeditionScenes.Dungeon || exitKind != ExitKind.Automatic) return true;
+        if (DungeonObjectiveDirector.CanExit(RoomManager.Instance, out bool failure, out reason)) return true;
+        return failure && fallbackToHubIfEncounterUnavailable;
+    }
+
     private bool PrepareRoute(out string reason)
     {
         reason = null;
@@ -53,7 +61,11 @@ public class HubReturnPortal : NetworkBehaviour
         nextMode = ExpeditionMode.Normal;
         nextQuestSnapshot = null;
         string scene = SceneManager.GetActiveScene().name;
-        if (scene == ExpeditionScenes.Dungeon && exitKind == ExitKind.Automatic) return true;
+        if (scene == ExpeditionScenes.Dungeon && exitKind == ExitKind.Automatic)
+        {
+            if (DungeonObjectiveDirector.CanExit(RoomManager.Instance, out bool failure, out reason)) return true;
+            return failure && fallbackToHubIfEncounterUnavailable; // Emergency return, no completion.
+        }
         if (scene != ExpeditionScenes.Encounter || encounterOwner == null ||
             encounterOwner != EncounterMapGenerator.Instance || !encounterOwner.ArrivalConfirmed)
         {
@@ -499,6 +511,16 @@ public class HubReturnPortal : NetworkBehaviour
             bool ordinary = rooms != null && rooms.GenerationComplete &&
                 rooms.ActiveDungeonProfile != null && !rooms.ActiveDungeonProfile.RequiresStoryAccess &&
                 rooms.CurrentExpedition.IsValid;
+            if (!DungeonObjectiveDirector.CanExit(rooms, out bool objectiveFailure, out string objectiveReason))
+            {
+                if (!objectiveFailure || !fallbackToHubIfEncounterUnavailable)
+                {
+                    AbortReturn(objectiveReason);
+                    return;
+                }
+                ordinary = false;
+                Debug.LogWarning("[Expedition] " + objectiveReason + " Emergency extraction, no map clear.");
+            }
             if (ordinary)
             {
                 string routeError = "EncounterMap missing in Build Profiles.";

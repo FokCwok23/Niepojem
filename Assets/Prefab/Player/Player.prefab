@@ -765,6 +765,7 @@ GameObject:
   - component: {fileID: 4321343509106156721}
   - component: {fileID: 510994137781927532}
   - component: {fileID: 5786526163659998290}
+  - component: {fileID: 3716941457165903372}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1448,6 +1449,78 @@ MonoBehaviour:
         byte0059: 0
         byte0060: 0
         byte0061: 0
+  DestinyId:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue:
+      utf8LengthInBytes: 0
+      bytes:
+        offset0000:
+          byte0000: 0
+          byte0001: 0
+          byte0002: 0
+          byte0003: 0
+          byte0004: 0
+          byte0005: 0
+          byte0006: 0
+          byte0007: 0
+          byte0008: 0
+          byte0009: 0
+          byte0010: 0
+          byte0011: 0
+          byte0012: 0
+          byte0013: 0
+          byte0014: 0
+          byte0015: 0
+        offset0016:
+          byte0000: 0
+          byte0001: 0
+          byte0002: 0
+          byte0003: 0
+          byte0004: 0
+          byte0005: 0
+          byte0006: 0
+          byte0007: 0
+          byte0008: 0
+          byte0009: 0
+          byte0010: 0
+          byte0011: 0
+          byte0012: 0
+          byte0013: 0
+          byte0014: 0
+          byte0015: 0
+        offset0032:
+          byte0000: 0
+          byte0001: 0
+          byte0002: 0
+          byte0003: 0
+          byte0004: 0
+          byte0005: 0
+          byte0006: 0
+          byte0007: 0
+          byte0008: 0
+          byte0009: 0
+          byte0010: 0
+          byte0011: 0
+          byte0012: 0
+          byte0013: 0
+          byte0014: 0
+          byte0015: 0
+        byte0048: 0
+        byte0049: 0
+        byte0050: 0
+        byte0051: 0
+        byte0052: 0
+        byte0053: 0
+        byte0054: 0
+        byte0055: 0
+        byte0056: 0
+        byte0057: 0
+        byte0058: 0
+        byte0059: 0
+        byte0060: 0
+        byte0061: 0
   FirstRuneId:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
@@ -1777,7 +1850,12 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  AllocatedLuck:
+  AllocatedPrecision:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  AllocatedFaith:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
@@ -1905,7 +1983,12 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  Luck:
+  Precision:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  Faith:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
@@ -1930,7 +2013,12 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  BaseLuck:
+  BasePrecision:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  BaseFaith:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
@@ -1955,7 +2043,12 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  EquipmentLuck:
+  EquipmentPrecision:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  EquipmentFaith:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
@@ -2484,6 +2577,37 @@ MonoBehaviour:
   minShake: 0.08
   maxShake: 0.35
   damageForMaxShake: 50
+--- !u!114 &3716941457165903372
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b91d9fbac942a82459ed0cd05c1d4e67, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+  holdToAttack: 1
+  blockWhileDashing: 0
+  originOffset: {x: 0, y: 0.25}
+  targetLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  terrainLayers:
+    serializedVersion: 2
+    m_Bits: 8
+  swordWidth: 2
+  swordWindup: 0.12
+  bowWindup: 0.1
+  arrowSpeed: 24
+  defaultArrowPrefab: {fileID: 8163396676323634672, guid: f7c4e34151fd3e94483ff32870dbc6c3, type: 3}
+  swordSlashPrefab: {fileID: 1885012806828353278, guid: e02cbb306352d1d4884661d867f1687c, type: 3}
+  bowAnimator: {fileID: 0}
+  bowTrigger: Attack
+  debugLog: 1
 --- !u!1 &6837244014075259901
 GameObject:
   m_ObjectHideFlags: 0

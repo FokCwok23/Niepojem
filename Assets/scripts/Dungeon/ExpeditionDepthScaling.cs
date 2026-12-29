@@ -18,6 +18,13 @@ public sealed class ExpeditionDepthScaling : MonoBehaviour
     [SerializeField] private ExpeditionDepthScalingProfile defaultScaling;
     [SerializeField] private MapOverride[] mapOverrides = Array.Empty<MapOverride>();
 
+    private static readonly System.Collections.Generic.List<ExpeditionDepthScaling> activeSettings = new();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSettings() => activeSettings.Clear();
+    private void OnEnable() { if (!activeSettings.Contains(this)) activeSettings.Add(this); }
+    private void OnDisable() => activeSettings.Remove(this);
+
     private ExpeditionDepthScalingProfile FindProfile(string profileId)
     {
         foreach (MapOverride entry in mapOverrides ?? Array.Empty<MapOverride>())
@@ -52,17 +59,20 @@ public sealed class ExpeditionDepthScaling : MonoBehaviour
         }
         else return true; // HUB, story scenes, menu, other scenes: no scaling.
 
-        if (!state.IsValid || state.tier != DungeonTier.T3 || !state.IsDepthMode || state.ScalingDepth <= 0)
-            return true;
-
-        ExpeditionDepthScalingProfile profile = null;
-        foreach (var settings in FindObjectsByType<ExpeditionDepthScaling>(FindObjectsSortMode.None))
+        if (!state.IsValid) return true;
+        if (state.IsDepthMode && state.tier == DungeonTier.T3 && state.ScalingDepth > 0)
         {
-            if (settings.gameObject.scene != scene || !settings.isActiveAndEnabled) continue;
-            profile = settings.FindProfile(state.profileId);
-            break;
+            ExpeditionDepthScalingProfile profile = null;
+            foreach (var settings in activeSettings)
+            {
+                if (settings == null || settings.gameObject.scene != scene || !settings.isActiveAndEnabled) continue;
+                profile = settings.FindProfile(state.profileId);
+                break;
+            }
+            snapshot = DepthScalingSnapshot.Calculate(state.ScalingDepth, profile);
         }
-        snapshot = DepthScalingSnapshot.Calculate(state.ScalingDepth, profile);
+        if (state.timeOfDay == ExpeditionTimeOfDay.Night)
+            snapshot = snapshot.WithNight(ExpeditionGameplayCatalog.Resolve(state.profileId, state.tier));
         return true;
     }
 

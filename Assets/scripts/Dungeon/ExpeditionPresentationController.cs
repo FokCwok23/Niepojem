@@ -71,6 +71,21 @@ public class ExpeditionPresentationController : MonoBehaviour
         }
 
         chosen = catalog.Resolve(profileId, tier, mode, encounter);
+        if (ExpeditionGameplayCatalog.TryGetCurrent(out var state))
+        {
+            var settings = ExpeditionGameplayCatalog.Resolve(state.profileId, state.tier);
+            if (state.timeOfDay == ExpeditionTimeOfDay.Night && settings != null)
+            {
+                var night = encounter != null ? settings.nightEncounterPresentation : settings.nightDungeonPresentation;
+                if (night != null) chosen = night;
+            }
+            if (encounter == null)
+            {
+                var weather = ExpeditionGameplayCatalog.GetWeather(state);
+                if (weather != null && weather.presentationOverride != null)
+                    chosen = weather.presentationOverride;
+            }
+        }
         ExpeditionPresentationAudio.Apply(chosen);
         if (chosen == null)
         {

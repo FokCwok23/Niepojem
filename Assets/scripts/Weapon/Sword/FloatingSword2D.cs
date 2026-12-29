@@ -63,6 +63,9 @@ public class FloatingSword2D : NetworkBehaviour
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     private PlayerEquipment equipment;
+    private PlayerCombat2D modernCombat;
+    private bool presentationFacingRight;
+    private bool presentationAttack;
     private PlayerStats stats;
     private InventoryTransitionLock transitionLock;
     private SpriteRenderer[] renderers;
@@ -82,6 +85,7 @@ public class FloatingSword2D : NetworkBehaviour
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
         equipment = GetComponentInParent<PlayerEquipment>();
+        modernCombat = GetComponentInParent<PlayerCombat2D>();
         stats = GetComponentInParent<PlayerStats>();
         transitionLock = GetComponentInParent<InventoryTransitionLock>();
 
@@ -126,7 +130,8 @@ public class FloatingSword2D : NetworkBehaviour
 
         FixedString128Bytes id = default;
 
-        if (equipment.IsEquipmentInitialized.Value && equipment.HasEquippedWeapon())
+        if (equipment.IsEquipmentInitialized.Value && equipment.GetEquippedWeaponData() != null &&
+            equipment.GetEquippedWeaponData().weaponType == WeaponType.Sword)
         {
             ItemInstance weapon = equipment.GetEquippedWeapon();
             if (weapon != null && !string.IsNullOrEmpty(weapon.itemId))
@@ -162,16 +167,29 @@ public class FloatingSword2D : NetworkBehaviour
     /// <summary>Call when the attack button is pressed (owner only).</summary>
     public void TryAttack()
     {
-        if (!IsOwner || !HasWeapon || Time.time < localNextAttack) return;
+        if (modernCombat != null || !IsOwner || !HasWeapon || Time.time < localNextAttack) return;
         localNextAttack = Time.time + cooldown;
         AttackServerRpc(facingRight.Value);
+    }
+
+    // Visual-only callback from the new host-authoritative combat system.
+    public void PlayCombatAnimation(Vector2 aim, float duration)
+    {
+        if (!IsClient || !IsSpawned || !HasWeapon) return;
+        presentationFacingRight = aim.x >= 0f;
+        presentationAttack = true;
+        attackEndTime = Time.time + Mathf.Max(.05f, duration);
+        if (animator == null || string.IsNullOrEmpty(attackTrigger)) return;
+        foreach (var p in animator.parameters)
+            if (p.type == AnimatorControllerParameterType.Trigger && p.name == attackTrigger)
+            { animator.SetTrigger(attackTrigger); break; }
     }
 
     // ---------- NETWORK ----------
     [ServerRpc]
     private void AttackServerRpc(bool right)
     {
-        if (Time.time < serverNextAttack) return;
+        if (modernCombat != null || Time.time < serverNextAttack) return;
         if (!CanServerAttack(out float weaponDamage)) return;
 
         serverNextAttack = Time.time + cooldown;
@@ -189,7 +207,7 @@ public class FloatingSword2D : NetworkBehaviour
         if (!equipment.IsEquipmentInitialized.Value) return false;
         if (!IsAttackerAlive()) return false;
         if (transitionLock != null && transitionLock.IsLocked.Value) return false;
-        if (!equipment.HasEquippedWeapon()) return false;
+        if (equipment.GetEquippedWeaponData() == null || equipment.GetEquippedWeaponData().weaponType != WeaponType.Sword) return false;
 
         weaponDamage = equipment.GetWeaponDamage(); // snapshot: swapping weapons mid-swing changes nothing
         return weaponDamage > 0f;
@@ -245,7 +263,9 @@ public class FloatingSword2D : NetworkBehaviour
     private void LateUpdate()
     {
         bool attacking = Time.time < attackEndTime;
-        bool mirror = facingRight.Value == spriteFacesLeft;
+        if (!attacking) presentationAttack = false;
+        bool right = presentationAttack ? presentationFacingRight : facingRight.Value;
+        bool mirror = right == spriteFacesLeft;
 
         bobWeight = Mathf.MoveTowards(bobWeight, attacking ? 0f : 1f, Time.deltaTime * 8f);
         float bob = Mathf.Sin(Time.time * bobSpeed) * bobAmplitude * bobWeight;
@@ -253,6 +273,7 @@ public class FloatingSword2D : NetworkBehaviour
         float x = mirror ? -hoverOffset.x : hoverOffset.x;
         Vector3 target = transform.position + new Vector3(x, hoverOffset.y + bob, 0f);
 
+        if (visual == null || visual == transform) return;
         if (snapToTarget)
         {
             visual.position = target;

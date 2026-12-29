@@ -89,7 +89,8 @@ public sealed class ExpeditionTravel : MonoBehaviour
         actual.IsValid && actual.runId == expected.runId && actual.floorId == expected.floorId &&
         actual.profileId == expected.profileId && actual.tier == expected.tier &&
         actual.mode == expected.mode && actual.depth == expected.depth &&
-        actual.startingTier == expected.startingTier && actual.depthStreak == expected.depthStreak;
+        actual.startingTier == expected.startingTier && actual.depthStreak == expected.depthStreak &&
+        actual.timeOfDay == expected.timeOfDay && actual.weatherIndex == expected.weatherIndex;
 
     private void Update()
     {

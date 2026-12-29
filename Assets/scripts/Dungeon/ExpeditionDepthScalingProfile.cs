@@ -69,6 +69,15 @@ public readonly struct DepthScalingSnapshot
         return (float)System.Math.Min(cap, value);
     }
 
+    public DepthScalingSnapshot WithNight(ExpeditionGameplayEntry config)
+    {
+        return new DepthScalingSnapshot(Streak,
+            HealthMultiplier * ExpeditionGameplayCatalog.SafeMultiplier(config?.nightHealth ?? 1.2f),
+            DamageMultiplier * ExpeditionGameplayCatalog.SafeMultiplier(config?.nightDamage ?? 1.2f),
+            DropChanceMultiplier,
+            DropAmountMultiplier * ExpeditionGameplayCatalog.SafeMultiplier(config?.nightLootAmount ?? 1.2f));
+    }
+
     public float ScaleChance(float basePercent) => Mathf.Clamp(basePercent * DropChanceMultiplier, 0f, 100f);
 
     // Fractional rounding preserves expected value, even for one-item drops.

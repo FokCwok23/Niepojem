@@ -319,6 +319,12 @@ public class EncounterMapGenerator : NetworkBehaviour
             return;
         ArrivalConfirmed = true;
         TryRecordCompletion();
+        if (Guid.TryParseExact(CurrentExpedition.floorId, "N", out var floor) && instance != null)
+        {
+            var random = new System.Random(floor.GetHashCode() ^ 0x65829);
+            foreach (var marker in instance.GetComponentsInChildren<EncounterEventSpawnPoint>())
+                marker.SpawnEvent(random);
+        }
     }
 
     internal bool TryRecordCompletion()

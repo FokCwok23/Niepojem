@@ -39,6 +39,9 @@ public class DungeonMapSelectionUI : MonoBehaviour
     public Button normalModeButton;
     public Button depthModeButton;
     public TMP_Text expeditionProgress;
+    public Button dayButton;
+    public Button nightButton;
+    public TMP_Text timePreview;
 
     [Header("Editable text")]
     public string titleText = "Choose expedition";
@@ -77,6 +80,7 @@ public class DungeonMapSelectionUI : MonoBehaviour
     private DungeonTier previewTier = DungeonTier.T1;
     private ExpeditionMode previewMode = ExpeditionMode.Normal;
     private uint observedRevision;
+    private ExpeditionTimeOfDay previewTime;
 
     private bool HasTierControls =>
         tier1Button != null && tier2Button != null && tier3Button != null &&
@@ -117,6 +121,8 @@ public class DungeonMapSelectionUI : MonoBehaviour
         if (tier3Button != null) tier3Button.onClick.AddListener(PreviewTier3);
         if (normalModeButton != null) normalModeButton.onClick.AddListener(PreviewNormal);
         if (depthModeButton != null) depthModeButton.onClick.AddListener(PreviewDepth);
+        if (dayButton != null) dayButton.onClick.AddListener(PreviewDay);
+        if (nightButton != null) nightButton.onClick.AddListener(PreviewNight);
         if (!HasTierControls)
             Debug.LogWarning("[MapSelection] Assign all tier/mode buttons and Expedition Progress in the Canvas.", this);
     }
@@ -133,6 +139,8 @@ public class DungeonMapSelectionUI : MonoBehaviour
         if (tier3Button != null) tier3Button.onClick.RemoveListener(PreviewTier3);
         if (normalModeButton != null) normalModeButton.onClick.RemoveListener(PreviewNormal);
         if (depthModeButton != null) depthModeButton.onClick.RemoveListener(PreviewDepth);
+        if (dayButton != null) dayButton.onClick.RemoveListener(PreviewDay);
+        if (nightButton != null) nightButton.onClick.RemoveListener(PreviewNight);
     }
 
     private void OnDisable()
@@ -203,10 +211,21 @@ public class DungeonMapSelectionUI : MonoBehaviour
             index == portal.FindMap(portal.SelectedMapId);
         previewTier = selected ? portal.SelectedTier : DungeonTier.T1;
         previewMode = selected ? portal.SelectedMode : ExpeditionMode.Normal;
+        previewTime = selected ? portal.SelectedTime : ExpeditionTimeOfDay.Day;
     }
 
     private bool CanEditOptions => HasTierControls && portal != null && portal.IsHost &&
         !portal.IsPreparing && !PauseMenu.IsPaused && portal.CanSelectMapLocally();
+
+    private void PreviewDay() => SetTime(ExpeditionTimeOfDay.Day);
+    private void PreviewNight() => SetTime(ExpeditionTimeOfDay.Night);
+    private void SetTime(ExpeditionTimeOfDay time)
+    {
+        if (!CanEditOptions || portal.GetMap(previewIndex) == null ||
+            portal.GetMap(previewIndex).RequiresStoryAccess) return;
+        previewTime = time;
+        Refresh();
+    }
 
     private void PreviewTier1() => SetPreviewTier(DungeonTier.T1);
     private void PreviewTier2() => SetPreviewTier(DungeonTier.T2);
@@ -323,14 +342,18 @@ public class DungeonMapSelectionUI : MonoBehaviour
 
         partySelection.text = chosen != null
             ? partyMapFormat.Replace("{map}", chosen.RequiresStoryAccess ? chosen.DisplayName :
-                $"{chosen.DisplayName} {portal.SelectedTier} / {portal.SelectedMode}")
+                $"{chosen.DisplayName} {portal.SelectedTier} / {portal.SelectedMode} / {portal.SelectedTime}")
             : noPartyMapText;
         RefreshTierOptions(shown);
+        bool showTime = shown != null && !shown.RequiresStoryAccess;
+        if (dayButton != null) { dayButton.gameObject.SetActive(showTime); dayButton.interactable = showTime && CanEditOptions; }
+        if (nightButton != null) { nightButton.gameObject.SetActive(showTime); nightButton.interactable = showTime && CanEditOptions; }
+        if (timePreview != null) timePreview.text = showTime ? previewTime.ToString() : "";
         readyCount.text = portalInstruction;
 
         bool selecting = portal.IsHost && !portal.IsPreparing && !PauseMenu.IsPaused;
         bool sameSelection = previewIndex == selected && selected >= 0 &&
-            previewTier == portal.SelectedTier && previewMode == portal.SelectedMode;
+            previewTier == portal.SelectedTier && previewMode == portal.SelectedMode && previewTime == portal.SelectedTime;
         selectButton.interactable = selecting && canShow && !sameSelection;
         selectLabel.text = sameSelection ? selectedButtonText
             : portal.IsHost ? selectText : hostWaitingText;
@@ -399,7 +422,7 @@ public class DungeonMapSelectionUI : MonoBehaviour
     private void SelectPreview()
     {
         if (portal != null && portal.IsHost && !PauseMenu.IsPaused)
-            portal.RequestMapSelection(previewIndex, previewTier, previewMode);
+            portal.RequestMapSelection(previewIndex, previewTier, previewMode, previewTime);
     }
 
     private void Leave()

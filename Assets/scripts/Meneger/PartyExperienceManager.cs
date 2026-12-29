@@ -48,7 +48,7 @@ public class PartyExperienceManager : MonoBehaviour
         }
 
         experienceOrbSpawner.SpawnForParty(
-            amount,
+            ExpeditionGameplayCatalog.ScaleExperience(amount),
             position
         );
     }

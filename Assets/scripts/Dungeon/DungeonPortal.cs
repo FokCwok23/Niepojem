@@ -805,7 +805,7 @@ public partial class DungeonPortal : NetworkBehaviour
         if (!ExpeditionSession.TryPrepareStart(entrySelectedProfile,
             UsesMapSelection ? SelectedTier : DungeonTier.T1,
             UsesMapSelection ? SelectedMode : ExpeditionMode.Normal,
-            entryResolvedScene))
+            entryResolvedScene, UsesMapSelection ? SelectedTime : ExpeditionTimeOfDay.Day))
         {
             AbortEntry("Unable to prepare expedition metadata.");
             return;

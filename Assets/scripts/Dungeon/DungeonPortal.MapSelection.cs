@@ -46,6 +46,7 @@ public struct ExpeditionSelectionState : INetworkSerializable, IEquatable<Expedi
     public DungeonTier Tier;
     public ExpeditionMode Mode;
     public uint Revision;
+    public ExpeditionTimeOfDay TimeOfDay;
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
@@ -53,12 +54,13 @@ public struct ExpeditionSelectionState : INetworkSerializable, IEquatable<Expedi
         serializer.SerializeValue(ref Tier);
         serializer.SerializeValue(ref Mode);
         serializer.SerializeValue(ref Revision);
+        serializer.SerializeValue(ref TimeOfDay);
     }
 
     public bool Equals(ExpeditionSelectionState other)
     {
         return ProfileId.Equals(other.ProfileId) && Tier == other.Tier &&
-            Mode == other.Mode && Revision == other.Revision;
+            Mode == other.Mode && TimeOfDay == other.TimeOfDay && Revision == other.Revision;
     }
 }
 
@@ -76,6 +78,7 @@ public partial class DungeonPortal
     public uint SelectionRevision => selectedExpedition.Value.Revision;
     public DungeonTier SelectedTier => selectedExpedition.Value.Tier;
     public ExpeditionMode SelectedMode => selectedExpedition.Value.Mode;
+    public ExpeditionTimeOfDay SelectedTime => selectedExpedition.Value.TimeOfDay;
     private float nextMapRefresh;
     private QuestDungeonProfile entrySelectedProfile;
     private string entryResolvedScene;
@@ -511,18 +514,18 @@ public partial class DungeonPortal
         RequestMapSelection(index, DungeonTier.T1, ExpeditionMode.Normal);
     }
 
-    public void RequestMapSelection(int index, DungeonTier tier, ExpeditionMode mode)
+    public void RequestMapSelection(int index, DungeonTier tier, ExpeditionMode mode, ExpeditionTimeOfDay time = ExpeditionTimeOfDay.Day)
     {
         if (!IsSpawned || !IsHost || IsPreparing || readySystem == null ||
             !CanSelectMapLocally()) return;
 
         QuestDungeonProfile profile = GetMap(index);
         if (profile == null || !profile.IsValidId || FindMap(profile.profileId) != index) return;
-        SelectMapRpc(new FixedString128Bytes(profile.profileId), tier, mode);
+        SelectMapRpc(new FixedString128Bytes(profile.profileId), tier, mode, time);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void SelectMapRpc(FixedString128Bytes id, DungeonTier tier, ExpeditionMode mode, RpcParams rpc = default)
+    private void SelectMapRpc(FixedString128Bytes id, DungeonTier tier, ExpeditionMode mode, ExpeditionTimeOfDay time, RpcParams rpc = default)
     {
         if (!CanEditSelection || !UsesMapSelection || mapChoices.Length > MaxMapChoices ||
             rpc.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId ||
@@ -530,7 +533,8 @@ public partial class DungeonPortal
             return;
 
         int index = FindMap(id.ToString());
-        if (index < 0) return;
+        if (index < 0 || !Enum.IsDefined(typeof(ExpeditionTimeOfDay), time)) return;
+        if (GetMap(index).RequiresStoryAccess) time = ExpeditionTimeOfDay.Day;
 
         if (!TryGetMapSnapshot(true, out QuestExpeditionSnapshot snapshot, out string reason) ||
             !EvaluateBaseMap(GetMap(index), snapshot, out reason) ||
@@ -542,7 +546,7 @@ public partial class DungeonPortal
         }
 
         ExpeditionSelectionState previous = selectedExpedition.Value;
-        if (!previous.ProfileId.Equals(id) || previous.Tier != tier || previous.Mode != mode)
+        if (!previous.ProfileId.Equals(id) || previous.Tier != tier || previous.Mode != mode || previous.TimeOfDay != time)
         {
             readySystem.ResetReadyState();
             selectedExpedition.Value = new ExpeditionSelectionState
@@ -550,6 +554,7 @@ public partial class DungeonPortal
                 ProfileId = id,
                 Tier = tier,
                 Mode = mode,
+                TimeOfDay = time,
                 Revision = unchecked(previous.Revision + 1u)
             };
         }

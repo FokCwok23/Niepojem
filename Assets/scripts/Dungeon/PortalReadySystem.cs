@@ -241,6 +241,11 @@ public class PortalReadySystem : NetworkBehaviour
 
     private void SetReady(ulong clientId, bool desired)
     {
+        if (desired && returnPortal != null && !returnPortal.CanReadyForObjective(out string reason))
+        {
+            SetQuestBlockReason(reason);
+            return;
+        }
         SetQuestBlockReason("");
         bool existing = readyPlayers.Contains(clientId);
         if (desired && !existing)
