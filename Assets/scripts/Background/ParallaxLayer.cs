@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[DefaultExecutionOrder(1000)]
 public class InfiniteParallaxLayer : MonoBehaviour
 {
     [Tooltip("Jeśli puste, użyje Camera.main")]
@@ -40,29 +41,47 @@ public class InfiniteParallaxLayer : MonoBehaviour
 
     private Transform[] tiles;
     private Vector3[] baseTileScales;
-    private float baseGroupY;
     private float tileWidth;
     private Vector3 lastCameraPos;
     private float lastAppliedSize = -1f;
     private bool initialized;
 
-    void Start()
-    {
-        if (targetCamera == null)
-            targetCamera = Camera.main;
+    private bool hasCameraSample;
+    private float configuredYOffset;
+    private Camera boundCamera;
 
-        if (cameraTransform == null && targetCamera != null)
+    private bool BindCamera()
+    {
+        Camera main = Camera.main;
+        if (targetCamera == null || !targetCamera.isActiveAndEnabled)
+        {
+            if (main == null || !main.isActiveAndEnabled) return false;
+            targetCamera = main;
+            cameraTransform = main.transform;
+        }
+
+        // Preserve explicitly assigned active camera/target, but don't follow
+        // the disabled City camera after the additive-scene migration.
+        var assignedCamera = cameraTransform != null ? cameraTransform.GetComponent<Camera>() : null;
+        if (cameraTransform == null || !cameraTransform.gameObject.activeInHierarchy ||
+            (assignedCamera != null && !assignedCamera.isActiveAndEnabled))
             cameraTransform = targetCamera.transform;
 
-        baseGroupY = transform.position.y;
+        if (boundCamera != targetCamera)
+        {
+            boundCamera = targetCamera;
+            lastAppliedSize = -1f;
+        }
 
+        return cameraTransform != null;
+    }
+
+    void Start()
+    {
         SetupTiles();
-        ApplyCameraViewConfig(force: true);
-
-        if (cameraTransform != null)
-            lastCameraPos = cameraTransform.position;
-
         initialized = true;
+        // Wait until LateUpdate of the visible layer to sample the camera.
+        // An additively loaded scene may be disabled before its first render.
     }
 
     void SetupTiles()
@@ -96,11 +115,15 @@ public class InfiniteParallaxLayer : MonoBehaviour
         else
             tileWidth = 18f;
 
-        float startX = -((tiles.Length - 1) * tileWidth) * 0.5f;
+        // tileWidth is measured in world units. Local child spacing must
+        // account for a scaled parent, otherwise tiles overlap or leave gaps.
+        float scaleX = Mathf.Max(.0001f, Mathf.Abs(transform.lossyScale.x));
+        float localWidth = tileWidth / scaleX;
+        float startX = -((tiles.Length - 1) * localWidth) * 0.5f;
         for (int i = 0; i < tiles.Length; i++)
         {
             Vector3 localPos = tiles[i].localPosition;
-            localPos.x = startX + i * tileWidth;
+            localPos.x = startX + i * localWidth;
             localPos.y = 0f;
             tiles[i].localPosition = localPos;
         }
@@ -148,56 +171,65 @@ public class InfiniteParallaxLayer : MonoBehaviour
         // 2. Płynne dopasowanie wysokości (Y) między rozmiarem 5 a 7.75
         float targetOffsetY = Mathf.Lerp(offsetAtReferenceSize, offsetAtZoomedOutSize, t);
         Vector3 pos = transform.position;
-        pos.y = baseGroupY + targetOffsetY;
+        // A zoom change should adjust only its own offset, not erase vertical
+        // parallax accumulated while walking.
+        pos.y += targetOffsetY - configuredYOffset;
+        configuredYOffset = targetOffsetY;
         transform.position = pos;
     }
 
     void LateUpdate()
     {
-        if (!initialized || cameraTransform == null || tiles == null || tiles.Length == 0)
+        if (!initialized || tiles == null || tiles.Length == 0 || !BindCamera())
             return;
 
         ApplyCameraViewConfig(force: false);
 
-        Vector3 delta = cameraTransform.position - lastCameraPos;
-        if (delta.sqrMagnitude > 40000f)
+        Vector3 currentCameraPos = cameraTransform.position;
+        if (!hasCameraSample)
         {
-            transform.position = new Vector3(cameraTransform.position.x, transform.position.y, transform.position.z);
-            RecalculateTileLayout();
-            lastCameraPos = cameraTransform.position;
+            // Preserve the authored initial height. Subsequent camera changes
+            // (including reactivation) are measured against this sample.
+            lastCameraPos = currentCameraPos;
+            hasCameraSample = true;
+            RecycleTiles();
             return;
         }
 
+        // Do not discard the movement accumulated while this layer was hidden.
+        // With parallaxY == 0, the layer keeps its original camera-relative Y.
+        Vector3 cameraDelta = currentCameraPos - lastCameraPos;
         transform.position += new Vector3(
-            delta.x * (1f - parallaxX),
-            delta.y * (1f - parallaxY),
+            cameraDelta.x * (1f - parallaxX),
+            cameraDelta.y * (1f - parallaxY),
             0f
         );
 
         RecycleTiles();
-
-        lastCameraPos = cameraTransform.position;
+        lastCameraPos = currentCameraPos;
     }
 
     void RecycleTiles()
     {
-        if (tileWidth <= 0.001f) return;
+        if (tileWidth <= .001f || tiles == null || tiles.Length == 0 || cameraTransform == null) return;
 
         float camX = cameraTransform.position.x;
-        float halfSpan = (tiles.Length * tileWidth) * 0.5f;
+        float cycle = tiles.Length * tileWidth;
+        float halfSpan = cycle * .5f;
 
+        // Wrap directly by any number of cycles, never just one tile per frame.
+        // This also handles camera damping over very large world-coordinate offsets.
         for (int i = 0; i < tiles.Length; i++)
         {
-            Transform t = tiles[i];
-            float distFromCam = t.position.x - camX;
-
-            if (distFromCam < -halfSpan - recyclePadding)
+            Transform tile = tiles[i];
+            if (tile == null) continue;
+            Vector3 p = tile.position;
+            float distance = p.x - camX;
+            if (distance < -halfSpan - recyclePadding || distance > halfSpan + recyclePadding)
             {
-                t.position += new Vector3(tileWidth * tiles.Length, 0f, 0f);
-            }
-            else if (distFromCam > halfSpan + recyclePadding)
-            {
-                t.position -= new Vector3(tileWidth * tiles.Length, 0f, 0f);
+                float wrapped = Mathf.Repeat(distance + halfSpan, cycle) - halfSpan;
+                p.x = camX + wrapped;
+                tile.position = p;
             }
         }
     }
