@@ -1,0 +1,135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fe4b0d81cb6fe24c8be7b212fed21de, type: 3}
+  m_Name: CombatBalanceProfile
+  m_EditorClassIdentifier: 
+  health:
+    main: 1
+    synergyA: 0
+    synergyB: 5
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.9
+    baseValue: 5
+    maximum: 100
+  stamina:
+    main: 2
+    synergyA: 1
+    synergyB: 3
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.9
+    baseValue: 5
+    maximum: 100
+  mana:
+    main: 4
+    synergyA: 5
+    synergyB: 3
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.9
+    baseValue: 5
+    maximum: 100
+  extraResourceCap: 20
+  physicalPower:
+    main: 0
+    synergyA: 1
+    synergyB: 2
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.8
+    baseValue: 0
+    maximum: 300
+  armorPenetration:
+    main: 0
+    synergyA: 3
+    synergyB: 2
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.35
+    baseValue: 0
+    maximum: 65
+  knockbackResistance:
+    main: 1
+    synergyA: 0
+    synergyB: 2
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.35
+    baseValue: 0
+    maximum: 80
+  attackSpeed:
+    main: 2
+    synergyA: 3
+    synergyB: 0
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.4
+    baseValue: 0
+    maximum: 150
+  criticalChance:
+    main: 3
+    synergyA: 2
+    synergyB: 5
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.2
+    baseValue: 0
+    maximum: 60
+  criticalDamage:
+    main: 3
+    synergyA: 0
+    synergyB: 4
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.5
+    baseValue: 0
+    maximum: 150
+  magicPower:
+    main: 4
+    synergyA: 5
+    synergyB: 3
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.8
+    baseValue: 0
+    maximum: 300
+  healingPower:
+    main: 5
+    synergyA: 4
+    synergyB: 1
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.8
+    baseValue: 0
+    maximum: 300
+  summonPower:
+    main: 5
+    synergyA: 4
+    synergyB: 1
+    mainWeight: 0.75
+    synergyWeightA: 0.125
+    synergyWeightB: 0.125
+    coefficient: 0.8
+    baseValue: 0
+    maximum: 300

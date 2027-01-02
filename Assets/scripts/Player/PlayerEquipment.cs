@@ -990,7 +990,12 @@ private static readonly EquipmentSlot[] slotOrder =
 
         CharacterStats totalStats = stats.GetTotalStats();
 
-        return weapon.CalculateDamage(totalStats);
+        var item=GetEquippedWeapon();
+        float multiplier=item!=null?item.GetTotalMultiplier():1;
+        if(!SkillCatalog.Finite(multiplier)||multiplier<=0)return 0;
+        float result=0;
+        foreach(var part in weapon.BuildDamageParts(totalStats,stats,multiplier))result+=part.amount;
+        return result;
     }
 
     // ==============================

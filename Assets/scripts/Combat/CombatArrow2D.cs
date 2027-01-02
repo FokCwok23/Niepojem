@@ -15,11 +15,13 @@ public sealed class CombatArrow2D : NetworkBehaviour
     private DamageInfo damage;
     private LayerMask targetLayers, terrainLayers;
     private bool initialized;
+    private CombatStatusDefinition onHitStatus;
+    private float statusMagnitude;
     private readonly List<RaycastHit2D> hits = new List<RaycastHit2D>(16);
 
     // Server-only data, prepared before NetworkObject.Spawn. No client RPC on projectile.
     internal void Initialize(PlayerCombat2D source, Vector2 aim, float flightSpeed, float range,
-        DamageInfo hit, LayerMask targets, LayerMask terrain, int sceneHandle)
+        DamageInfo hit, LayerMask targets, LayerMask terrain, int sceneHandle,CombatStatusDefinition status=null,float magnitude=1)
     {
         attacker = source;
         direction = aim.normalized;
@@ -29,6 +31,7 @@ public sealed class CombatArrow2D : NetworkBehaviour
         sourceScene = sceneHandle;
         targetLayers = targets;
         terrainLayers = terrain;
+        onHitStatus=status;statusMagnitude=magnitude;
         initialized = true;
     }
 
@@ -64,7 +67,12 @@ public sealed class CombatArrow2D : NetworkBehaviour
         {
             Vector2 point = origin + direction * Mathf.Max(0f,nearest);
             transform.position = new Vector3(point.x,point.y,transform.position.z);
-            if (selected != null && !selected.IsDead) selected.TakeDamage(damage);
+            if(selected!=null&&!selected.IsDead)
+            {
+                selected.TakeDamage(damage);
+                if(onHitStatus!=null&&!selected.IsDead&&selected is Component target)
+                    CombatStatusRuntime.Apply(target,onHitStatus,attacker.gameObject,statusMagnitude);
+            }
             NetworkObject.Despawn(true);
             return;
         }

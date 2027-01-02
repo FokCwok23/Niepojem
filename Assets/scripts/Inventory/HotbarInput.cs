@@ -9,6 +9,7 @@ public class HotbarInput : MonoBehaviour
 
     private PlayerInventory playerInventory;
     private PlayerStats playerStats;
+    private PlayerCombat2D combat;
 
     private static readonly Key[] hotbarKeys =
     {
@@ -86,6 +87,9 @@ public class HotbarInput : MonoBehaviour
         playerStats = playerInventory != null
             ? playerInventory.GetComponent<PlayerStats>()
             : null;
+        combat = playerInventory != null
+            ? playerInventory.GetComponent<PlayerCombat2D>()
+            : null;
     }
 
     // ==============================
@@ -107,7 +111,11 @@ public class HotbarInput : MonoBehaviour
             !playerStats.IsAlive)
             return false;
 
-        if (PauseMenu.IsPaused)
+        // The six keys belong exclusively to the skill bar in Combat Mode.
+        if (combat != null && (combat.IsCombatModeActive || combat.IsHotbarModeTransitioning))
+            return false;
+
+        if (PauseMenu.IsPaused || !Application.isFocused)
             return false;
 
         if (InventoryDragManager.Instance != null &&

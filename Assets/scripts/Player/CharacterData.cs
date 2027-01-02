@@ -46,6 +46,9 @@ public class CharacterData
     // HUB quests live exclusively in the host HUB save.
     public QuestProgressData questProgress = new QuestProgressData();
 
+    // Personal skill ranks and equipped loadout. Aura active state is runtime only.
+    public SkillProgressData skillProgress = new SkillProgressData();
+
     // Allocated stat points
 
     public CharacterStats allocatedStats =

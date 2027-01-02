@@ -703,6 +703,12 @@ public class ItemTooltipUI : MonoBehaviour
             oldMagicResistance,
             comparison.available
         );
+        var res=equipment.GetResistances(instance);
+        var old=comparison.available&&comparison.data!=null?comparison.data.GetResistances(comparison.item):default;
+        foreach(var type in new[]{DamageType.Fire,DamageType.Frost,DamageType.Lightning,DamageType.Poison,DamageType.Holy,DamageType.Shadow})
+            AppendStat(builder,type+" Resistance",Mathf.RoundToInt(res.Get(type)),Mathf.RoundToInt(old.Get(type)),comparison.available);
+        if(equipment.combatModifiers!=null)
+            foreach(var mod in equipment.combatModifiers)if(mod!=null)builder.AppendLine($"{mod.stat}: {mod.amount*instance.GetTotalMultiplier():+0.##;-0.##;0}");
     }
 
     private void AppendStat(
@@ -773,12 +779,16 @@ public class ItemTooltipUI : MonoBehaviour
             )
         );
 
-        builder.AppendLine(
-            $"Damage Type: {weapon.damageType}"
-        );
+        builder.AppendLine($"Weapon: {weapon.weaponType}");
+        if(weapon.damageChannels!=null&&weapon.damageChannels.Length>0)
+        {
+            foreach(var channel in weapon.damageChannels)
+                if(channel!=null)builder.AppendLine($"{channel.type} — Base: {channel.baseDamage:0.##}");
+        }
+        else builder.AppendLine(weapon.IsMelee?$"Physical + {weapon.legacyMeleeElement} ({weapon.legacyMeleeElementPercent:0.#}%)":$"Damage: {weapon.damageType}");
 
         builder.AppendLine(
-            $"Attack Type: {weapon.attackType}"
+            $"Attack Type: {(weapon.IsMelee?"Melee":"Ranged")}"
         );
 
         AppendWeaponValue(
@@ -818,8 +828,8 @@ public class ItemTooltipUI : MonoBehaviour
         AppendWeaponValue(
             builder,
             "Stamina Cost",
-            weapon.staminaCost,
-            compare ? oldWeapon.staminaCost : 0f,
+            0,
+            0,
             compare,
             "",
             true
@@ -844,6 +854,15 @@ public class ItemTooltipUI : MonoBehaviour
             )
         );
 
+        if(weapon.damageChannels!=null&&weapon.damageChannels.Length>0)
+        {
+            foreach(var c in weapon.damageChannels)
+            {
+                if(c==null||c.scaling==null)continue;
+                builder.AppendLine($"{c.type}: STR {c.scaling.strength:0.##}, VIT {c.scaling.vitality:0.##}, DEX {c.scaling.dexterity:0.##}, PRC {c.scaling.precision:0.##}, INT {c.scaling.intelligence:0.##}, FTH {c.scaling.faith:0.##}");
+            }
+            return;
+        }
         AppendScaling(
             builder,
             "STR",

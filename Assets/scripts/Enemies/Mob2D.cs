@@ -75,6 +75,13 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     [Header("Health")]
     [SerializeField] private float maxHp = 50f;
+    [Header("Combat resistances by type")]
+    [SerializeField] private CombatResistances resistances;
+    [SerializeField,Range(0,100)] private float knockbackResistance;
+    private float knockedUntil;
+    private CombatStatusRuntime Status => GetComponent<CombatStatusRuntime>();
+    private bool Stunned => Status!=null&&Status.Stunned;
+    private float StatusSpeed => Status!=null?Status.SpeedMultiplier:1f;
 
     [Header("Quest Identity (optional)")]
     [Tooltip("Stable quest target ID, e.g. tree_slam. Empty = no kill quest credit.")]
@@ -97,6 +104,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
     [SerializeField] private float contactDamage = 10f;
     [SerializeField] private float contactDamageInterval = 1f;
     [SerializeField] private DamageType contactDamageType = DamageType.Physical;
+    [SerializeField,Min(0)] private float attackKnockback;
  
     [Header("Visuals")]
     [Tooltip("Child with the SpriteRenderer (used for shake and flipping).")]
@@ -131,7 +139,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
     public DamageInfo CreateAttackDamage(float baseDamage, DamageType type)
     {
         float multiplier = scaleStatsInDepthMode ? depthScaling.DamageMultiplier : 1f;
-        return new DamageInfo(baseDamage * multiplier, type, gameObject);
+        return new DamageInfo(baseDamage * multiplier, type, gameObject) { radialKnockback = attackKnockback };
     }
     public bool IsDead => isDead.Value;
     public Temperament CurrentTemperament => temperament;
@@ -249,6 +257,14 @@ public class Mob2D : NetworkBehaviour, IDamageable
         if (!IsServer || !IsSpawned || !TryInitializeDepthStats()) return;
  
         if (isDead.Value) return;
+        if(Stunned || Time.time<knockedUntil)
+        {
+            var interrupted=ActiveAction;
+            if(interrupted!=null)EndAction(interrupted);
+            EndIdle();isWalking.Value=false;
+            if(Stunned && Time.time>=knockedUntil)StopHorizontal();
+            return;
+        }
  
         float dt = Time.deltaTime;
         if (jumpCooldownTimer > 0f) jumpCooldownTimer -= dt;
@@ -283,7 +299,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     private void FixedUpdate()
     {
-        if (!IsServer || !IsSpawned || !depthStatsReady) return;
+        if (!IsServer || !IsSpawned || !depthStatsReady || Stunned || Time.time<knockedUntil) return;
         var active = ActiveAction;
         if (active != null) active.OnFixedUpdate();
     }
@@ -392,7 +408,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
     {
         if (jumpCooldownTimer > 0f || !IsGrounded()) return false;
         jumpCooldownTimer = jumpCooldown;
-        float vx = dirX != 0f ? Mathf.Sign(dirX) * walkSpeed : rb.linearVelocity.x;
+        float vx = dirX != 0f ? Mathf.Sign(dirX) * walkSpeed * StatusSpeed : rb.linearVelocity.x;
         rb.linearVelocity = new Vector2(vx, jumpVelocity);
         return true;
     }
@@ -421,6 +437,18 @@ public class Mob2D : NetworkBehaviour, IDamageable
     {
         if (!IsServer || !IsSpawned || !TryInitializeDepthStats() || isDead.Value) return;
  
+        var effective=resistances;
+        var set=new CombatModifierSet();
+        if(Status!=null)Status.Collect(set);
+        effective.physical+=set.Get(SkillModifierKind.ArmorFlat);
+        effective.fire+=set.Get(SkillModifierKind.FireResistanceFlat);
+        effective.frost+=set.Get(SkillModifierKind.FrostResistanceFlat);
+        effective.lightning+=set.Get(SkillModifierKind.LightningResistanceFlat);
+        effective.poison+=set.Get(SkillModifierKind.PoisonResistanceFlat);
+        effective.holy+=set.Get(SkillModifierKind.HolyResistanceFlat);
+        effective.shadow+=set.Get(SkillModifierKind.ShadowResistanceFlat);
+        float finalDamage=DamageCalculator.CalculateRaw(info,effective);
+        if(finalDamage<=0)return;
         EndIdle();
  
         if (temperament == Temperament.Neutral)
@@ -433,8 +461,17 @@ public class Mob2D : NetworkBehaviour, IDamageable
             StartFlee();
         }
  
-        hp.Value = Mathf.Max(0f, hp.Value - info.amount);
+        hp.Value = Mathf.Max(0f, hp.Value - finalDamage);
         if (hp.Value <= 0f) Die(info.source);
+        else if(info.knockback.sqrMagnitude>0&&SkillCatalog.Finite(info.knockback.x)&&SkillCatalog.Finite(info.knockback.y))
+        {
+            Vector2 push=Vector2.ClampMagnitude(info.knockback,30)*(1-Mathf.Clamp01((knockbackResistance+set.Get(SkillModifierKind.KnockbackResistancePercent))/100f));
+            if(push.sqrMagnitude>.0001f)
+            {
+                var interrupted=ActiveAction;if(interrupted!=null)EndAction(interrupted);
+                rb.linearVelocity+=push;knockedUntil=Time.time+.15f;
+            }
+        }
     }
  
     private void Die(GameObject lethalSource)
@@ -481,7 +518,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
         if (threat != null)
             fleeDir = rb.position.x >= threat.position.x ? 1f : -1f;
  
-        rb.linearVelocity = new Vector2(fleeDir * walkSpeed * fleeSpeedMultiplier, rb.linearVelocity.y);
+        rb.linearVelocity = new Vector2(fleeDir * walkSpeed * fleeSpeedMultiplier * StatusSpeed, rb.linearVelocity.y);
         facingRight.Value = fleeDir > 0f;
         isWalking.Value = true;
         TryHopObstacle(fleeDir);
@@ -599,7 +636,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
         {
             EndIdle();
  
-            rb.linearVelocity = new Vector2(Mathf.Sign(dx) * walkSpeed, rb.linearVelocity.y);
+            rb.linearVelocity = new Vector2(Mathf.Sign(dx) * walkSpeed * StatusSpeed, rb.linearVelocity.y);
             facingRight.Value = dx > 0f;
             isWalking.Value = true;
             TryHopObstacle(Mathf.Sign(dx));
@@ -647,7 +684,7 @@ public class Mob2D : NetworkBehaviour, IDamageable
  
     private void TryContactDamage(Collider2D other)
     {
-        if (!IsServer || !IsSpawned || !TryInitializeDepthStats() || isDead.Value) return;
+        if (!IsServer || !IsSpawned || !TryInitializeDepthStats() || isDead.Value || Stunned) return;
         if (!CanAttack) return;
         var active = ActiveAction;
         if (active != null && active.SuppressContactDamage) return;

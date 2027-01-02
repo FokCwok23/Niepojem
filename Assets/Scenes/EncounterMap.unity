@@ -198,6 +198,12 @@ MonoBehaviour:
   nextDungeonPortalPrefab: {fileID: 4695592112262043784, guid: 5be724039fe3a5149b21b71c30a2c154, type: 3}
   extractionPortalPrefab: {fileID: 4695592112262043784, guid: 5be724039fe3a5149b21b71c30a2c154, type: 3}
   depthPortalPrefab: {fileID: 0}
+  tintPortalsByBiome: 1
+  biomePortalColors:
+  - mapProfile: {fileID: 11400000, guid: 2d5b0ad778809ff49b355264e5239d61, type: 2}
+    color: {r: 0.08395338, g: 1, b: 0, a: 0}
+  - mapProfile: {fileID: 11400000, guid: e87df1f21b40ab847b56e9417ae5f6aa, type: 2}
+    color: {r: 0, g: 0.3525524, b: 1, a: 0}
   roomOrigin: {fileID: 0}
 --- !u!1 &395721993
 GameObject:

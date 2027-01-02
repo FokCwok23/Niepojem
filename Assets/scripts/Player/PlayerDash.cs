@@ -18,7 +18,7 @@ public class PlayerDash : NetworkBehaviour
     [SerializeField] private float cooldown = 0.4f;               // liczony od końca dasha
 
     [Header("Stamina")]
-    [SerializeField, Min(0)] private int staminaCost = 20;        // jednorazowy koszt dasha
+    [SerializeField, Min(0)] private int staminaCost = 5;        // jednorazowy koszt dasha
 
     [Header("Spin")]
     [Tooltip("Najlepiej osobny child z grafiką. Jeśli puste, kręci się cały obiekt gracza.")]
@@ -98,7 +98,7 @@ public class PlayerDash : NetworkBehaviour
 
         if (PauseMenu.IsPaused ||
             !playerStats.IsInitialized.Value ||
-            playerStats.IsDead.Value)
+            playerStats.IsDead.Value || playerStats.CombatStunned.Value)
         {
             if (localDashing)
                 EndDash(true);
@@ -171,7 +171,7 @@ public class PlayerDash : NetworkBehaviour
             (direction == 1 || direction == -1) &&
             !serverDashing &&
             playerStats.IsInitialized.Value &&
-            !playerStats.IsDead.Value &&
+            !playerStats.IsDead.Value && !playerStats.CombatStunned.Value &&
             playerStats.CurrentStamina.Value >= staminaCost &&
             (staminaCost == 0 || playerStats.UseStamina(staminaCost));
 
@@ -218,7 +218,7 @@ public class PlayerDash : NetworkBehaviour
         if (!serverDashing)
             return;
 
-        if (playerStats.IsDead.Value)
+        if (playerStats.IsDead.Value || playerStats.CombatStunned.Value)
         {
             ServerStopDash();
             DashEndedRpc();

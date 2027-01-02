@@ -90,15 +90,14 @@ public class PlayerHUD : MonoBehaviour
 
         // Mana
 
-        manaBar.maxValue =
-            playerStats.MaxMana.Value;
+        manaBar.maxValue = Mathf.Max(1,playerStats.UsableManaMax);
 
         manaBar.value =
             playerStats.CurrentMana.Value;
 
         manaText.text =
-            playerStats.CurrentMana.Value + " / " +
-            playerStats.MaxMana.Value;
+            playerStats.CurrentMana.Value + " / " + playerStats.UsableManaMax +
+            (playerStats.UsableManaMax < playerStats.MaxMana.Value ? " ("+(playerStats.MaxMana.Value-playerStats.UsableManaMax)+" reserved)" : "");
 
             // Stamina
 

@@ -91,7 +91,7 @@ public class CharacterStatsPanel : MonoBehaviour
         if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
         {
             if (IsOpen) Close();
-            else if (!PauseMenu.IsPaused) characterPanel.SetActive(true);
+            else if (!PauseMenu.IsPaused && !(stats.GetComponent<PlayerSkillBook>()?.IsAnyPanelOpen??false)) characterPanel.SetActive(true);
         }
         if (IsOpen && PauseMenu.IsPaused) Close();
         if (IsOpen) Refresh();

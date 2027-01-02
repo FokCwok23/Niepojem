@@ -30,7 +30,7 @@ MonoBehaviour:
     nightDungeonPresentation: {fileID: 0}
     nightEncounterPresentation: {fileID: 0}
     nightDarkness: 0
-    clearWeight: 3
+    clearWeight: 1
     weather:
     - weatherName: rain
       time: 0

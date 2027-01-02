@@ -12,6 +12,7 @@ public sealed class CombatTargetDummy : NetworkBehaviour, IDamageable
     [SerializeField] private bool simulateArmor;
     [SerializeField, Min(0f)] private float armor;
     [SerializeField, Min(0f)] private float magicResistance;
+    [SerializeField] private CombatResistances typedResistances;
 
     public readonly NetworkVariable<float> LastDamage = new();
     public readonly NetworkVariable<float> TotalDamage = new();
@@ -32,8 +33,8 @@ public sealed class CombatTargetDummy : NetworkBehaviour, IDamageable
     {
         if (!IsSpawned || !IsServer || damage.source == null ||
             !CombatHitRules2D.Finite(damage.amount) || damage.amount <= 0f) return;
-        float amount = simulateArmor
-            ? DamageCalculator.CalculateDamage(damage,armor,magicResistance) : damage.amount;
+        var effective=CombatResistances.Legacy(armor,magicResistance);effective.Add(typedResistances);
+        float amount = simulateArmor ? DamageCalculator.CalculateRaw(damage,effective) : DamageCalculator.CalculateRaw(damage,default);
         if (!CombatHitRules2D.Finite(amount) || amount <= 0f) return;
         float time = Time.time;
         if (HitCount.Value == 0 || (resetAfterIdle > 0f && time-lastHit >= resetAfterIdle))

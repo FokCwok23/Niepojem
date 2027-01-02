@@ -26,6 +26,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     [SerializeField] private GameObject defaultArrowPrefab;
     [Header("Local presentation (optional)")]
     [SerializeField] private GameObject swordSlashPrefab;
+    [SerializeField] private GameObject lanceThrustPrefab;
     [SerializeField] private Animator bowAnimator;
     [SerializeField] private string bowTrigger = "Attack";
     [SerializeField] private bool debugLog;
@@ -33,13 +34,21 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     public readonly NetworkVariable<bool> CombatMode = new(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     public bool IsCombatModeActive => IsSpawned && CombatMode.Value;
+    // Both numeric-key handlers are suppressed on the RMB frame and while awaiting
+    // the server's mode change. This prevents a frame-order/latency double action.
+    public bool IsHotbarModeTransitioning => IsSpawned && IsOwner &&
+        ((Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame) ||
+            Time.unscaledTime < hotbarTogglePendingUntil);
     public event System.Action<bool> CombatModeChanged;
     private int combatModeScene = -1;
     private float nextToggleRequest;
     private float localNextToggle;
+    private float hotbarTogglePendingUntil;
     private CombatModeOverlay2D modeOverlay;
     private CombatCameraLook2D cameraLook;
 
+    private PlayerSkillBook skills;
+    private CharacterStatsPanel statsPanel;
     private PlayerEquipment equipment;
     private PlayerStats stats;
     private InventoryTransitionLock transitionLock;
@@ -63,6 +72,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     private void Awake()
     {
         equipment = GetComponent<PlayerEquipment>();
+        skills = GetComponent<PlayerSkillBook>();
         stats = GetComponent<PlayerStats>();
         transitionLock = GetComponent<InventoryTransitionLock>();
         movement = GetComponent<PlayerMovement>();
@@ -76,6 +86,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         nextServerRequest = 0f;
         nextToggleRequest = 0f;
         localNextToggle = 0f;
+        hotbarTogglePendingUntil = 0f;
         uiScene = -1;
         nextUiLookup = 0f;
         CombatMode.OnValueChanged += OnCombatModeValueChanged;
@@ -102,7 +113,8 @@ public sealed class PlayerCombat2D : NetworkBehaviour
 
     public bool IsModalUIOpen()
     {
-        if (PauseMenu.IsPaused || DungeonMapSelectionUI.IsOpen) return true;
+        if (PauseMenu.IsPaused || DungeonMapSelectionUI.IsOpen ||
+            (skills!=null&&skills.IsAnyPanelOpen) || (statsPanel!=null&&statsPanel.IsOpen)) return true;
         if (inventoryUI != null && inventoryUI.IsOpen) return true;
         if (questCanvas != null && ((questCanvas.journalPanel != null && questCanvas.journalPanel.activeInHierarchy) ||
             (questCanvas.dialoguePanel != null && questCanvas.dialoguePanel.activeInHierarchy))) return true;
@@ -118,6 +130,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
 
     private void OnCombatModeValueChanged(bool previous, bool current)
     {
+        if (IsOwner) hotbarTogglePendingUntil = 0f;
         CombatModeChanged?.Invoke(current);
         if (!current && IsServer && pendingAttack != null)
         {
@@ -150,15 +163,20 @@ public sealed class PlayerCombat2D : NetworkBehaviour
                 inventoryUI = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
             if (changedScene || questCanvas == null)
                 questCanvas = FindFirstObjectByType<QuestCanvasView>(FindObjectsInactive.Include);
+            if(changedScene||statsPanel==null)statsPanel=FindFirstObjectByType<CharacterStatsPanel>(FindObjectsInactive.Include);
         }
         if (Mouse.current == null || !Application.isFocused || IsLocalInputBlocked()) return;
         var mouse = Mouse.current;
 
         // RMB toggles; LMB never implicitly enables mode.
-        if (mouse.rightButton.wasPressedThisFrame && Time.unscaledTime >= localNextToggle)
+        if (mouse.rightButton.wasPressedThisFrame)
         {
-            localNextToggle = Time.unscaledTime + .2f;
-            RequestCombatModeRpc(!CombatMode.Value);
+            if (Time.unscaledTime >= localNextToggle && Time.unscaledTime >= hotbarTogglePendingUntil)
+            {
+                localNextToggle = Time.unscaledTime + .2f;
+                hotbarTogglePendingUntil = Time.unscaledTime + 2f;
+                RequestCombatModeRpc(!CombatMode.Value);
+            }
             return;
         }
         if (!CombatMode.Value || aimCamera == null ||
@@ -196,11 +214,9 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     }
 
     private static bool Supported(WeaponData weapon) => weapon != null &&
-        ((weapon.weaponType == WeaponType.Sword && weapon.attackType == WeaponAttackType.Melee) ||
-         (weapon.weaponType == WeaponType.Bow && weapon.attackType == WeaponAttackType.Ranged));
-
-    private static float Cooldown(WeaponData weapon) => CombatHitRules2D.Finite(weapon.attackSpeed)
-        ? Mathf.Clamp(weapon.GetAttackCooldown(), .08f, 60f) : 1f;
+        (int)weapon.weaponType>=0&&(int)weapon.weaponType<=5;
+    private float Cooldown(WeaponData weapon) => CombatHitRules2D.Finite(weapon.attackSpeed)
+        ? Mathf.Clamp(weapon.GetAttackCooldown()/(1+Mathf.Max(0,stats.AttackSpeed.Value)/100f), .08f, 60f) : 1f;
 
     // All damage, resource costs, cooldown, projectile origins and target selection are authoritative.
     internal bool ServerCanContinue(int sceneHandle)
@@ -226,7 +242,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (rpc.Receive.SenderClientId != OwnerClientId || !IsServer || !IsSpawned ||
             Time.unscaledTime < nextServerRequest) return;
         nextServerRequest = Time.unscaledTime + .035f;
-        if (!CombatMode.Value || Time.time < serverNextAttack || pendingAttack != null ||
+        if (!CombatMode.Value || stats.CombatStunned.Value || Time.time < serverNextAttack || pendingAttack != null ||
             !CombatHitRules2D.Finite(aim.x) || !CombatHitRules2D.Finite(aim.y) ||
             aim.sqrMagnitude < .01f || aim.sqrMagnitude > 4f) return;
         int sceneHandle = SceneManager.GetActiveScene().handle;
@@ -237,16 +253,16 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (!Supported(weapon) || item == null || string.IsNullOrEmpty(item.instanceId) ||
             !CombatHitRules2D.Finite(weapon.attackRange) || weapon.attackRange <= 0f) return;
         float range = Mathf.Clamp(weapon.attackRange, .1f, 100f);
-        float damage = equipment.GetWeaponDamage();
-        if (!CombatHitRules2D.Finite(damage) || damage <= 0f) return;
+        stats.RefreshEquipmentStats();
+        if(stats.CombatStunned.Value)return;
         GameObject arrow = null;
-        if (weapon.weaponType == WeaponType.Bow)
+        if (!weapon.IsMelee)
         {
             arrow = weapon.projectilePrefab != null ? weapon.projectilePrefab : defaultArrowPrefab;
             if (arrow == null || arrow.GetComponent<NetworkObject>() == null ||
                 arrow.GetComponent<NetworkTransform>() == null || arrow.GetComponent<CombatArrow2D>() == null)
             {
-                if (debugLog) Debug.LogWarning("[Combat] Bow requires an arrow prefab with NetworkObject, NetworkTransform and CombatArrow2D.");
+                if (debugLog) Debug.LogWarning("[Combat] Ranged weapon requires a projectile prefab with NetworkObject, NetworkTransform and CombatArrow2D.");
                 serverNextAttack = Time.time + .5f;
                 return;
             }
@@ -255,45 +271,56 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         // Basic attacks never spend stamina. WeaponData.staminaCost remains for future skills.
         int mana = Mathf.Max(0, weapon.manaCost);
         if (stats.CurrentMana.Value < mana) return;
-        float criticalChance = CombatHitRules2D.Finite(weapon.criticalChance) ? Mathf.Clamp(weapon.criticalChance,0,100) : 0f;
-        float criticalMultiplier = CombatHitRules2D.Finite(weapon.criticalMultiplier) ? Mathf.Clamp(weapon.criticalMultiplier,1f,100f) : 1f;
+        float criticalChance = Mathf.Clamp((CombatHitRules2D.Finite(weapon.criticalChance)?weapon.criticalChance:0)+stats.CriticalChance.Value,0,100);
+        float criticalMultiplier = Mathf.Clamp((CombatHitRules2D.Finite(weapon.criticalMultiplier)?weapon.criticalMultiplier:1)+stats.CriticalDamage.Value/100f,1,100);
         bool critical = criticalChance >= 100f || (criticalChance > 0f && UnityEngine.Random.value * 100f < criticalChance);
-        damage = Mathf.Min(10000000f, damage * (critical ? criticalMultiplier : 1f));
-        if (damage <= 0 || !CombatHitRules2D.Finite(damage)) return;
+        int shots=weapon.IsMelee?1:Mathf.Clamp(weapon.projectilesPerAttack,1,8);
+        float itemMultiplier=item.GetTotalMultiplier();
+        if(!CombatHitRules2D.Finite(itemMultiplier)||itemMultiplier<=0)return;
+        var parts=weapon.BuildDamageParts(stats.GetTotalStats(),stats,Mathf.Clamp(itemMultiplier,0,100)*(critical?criticalMultiplier:1)/(weapon.splitVolleyDamage?shots:1));
+        var hit = new DamageInfo(parts,gameObject,critical);
+        if(hit.amount<=0||!CombatHitRules2D.Finite(hit.amount))return;
+        Vector2 direction=aim.normalized;
+        hit.knockback=direction*Mathf.Clamp(CombatHitRules2D.Finite(weapon.knockback)?weapon.knockback:0,0,30);
 
         if (mana > 0 && !stats.UseMana(mana)) return;
         float cooldown = Cooldown(weapon);
-        float configuredWindup = weapon.weaponType == WeaponType.Sword ? swordWindup : bowWindup;
+        float configuredWindup = weapon.IsMelee ? swordWindup : bowWindup;
         float windup = Mathf.Clamp(CombatHitRules2D.Finite(configuredWindup) ? configuredWindup : .1f,
             0f, cooldown * .8f);
         // Keep a minimum wait so the coroutine cannot finish before assignment.
         windup = Mathf.Max(.001f, windup);
         serverNextAttack = Time.time + cooldown;
-        Vector2 direction = aim.normalized;
-        DamageInfo hit = new DamageInfo(damage, weapon.damageType, gameObject, critical);
-        if (debugLog) Debug.Log($"[Combat] {weapon.weaponType}: {damage:0.##}, cooldown {cooldown:0.##}, crit {critical}", this);
+        if (debugLog) Debug.Log($"[Combat] {weapon.weaponType}: {hit.amount:0.##}, cooldown {cooldown:0.##}, crit {critical}", this);
         PresentAttackRpc(weapon.weaponType, direction, cooldown);
+        float width=weapon.meleeWidth>0?weapon.meleeWidth:weapon.weaponType==WeaponType.Lance?swordWidth*.32f:swordWidth;
+        float speed=CombatHitRules2D.Finite(weapon.projectileSpeed)&&weapon.projectileSpeed>0?weapon.projectileSpeed:arrowSpeed;
         pendingAttack = StartCoroutine(ResolveAttack(weapon.weaponType, item.instanceId, arrow,
-            direction, range, hit, windup, sceneHandle));
+            direction, range, hit, windup, sceneHandle, width,speed,shots,CombatHitRules2D.Finite(weapon.projectileSpreadDegrees)?Mathf.Clamp(weapon.projectileSpreadDegrees,0,50):0));
     }
 
     private IEnumerator ResolveAttack(WeaponType type, string weaponInstanceId, GameObject arrow,
-        Vector2 direction, float range, DamageInfo hit, float windup, int sceneHandle)
+        Vector2 direction, float range, DamageInfo hit, float windup, int sceneHandle,float width,float speed,int shots,float spread)
     {
         yield return new WaitForSeconds(windup);
         pendingAttack = null;
-        if (!CombatMode.Value || !ServerCanContinue(sceneHandle)) yield break;
+        if (!CombatMode.Value || !ServerCanContinue(sceneHandle) || stats.CombatStunned.Value) yield break;
         // A weapon swap during windup cancels the queued attack, rather than producing a free hit.
         var now = equipment.GetEquippedWeapon();
         if (now == null || now.instanceId != weaponInstanceId) yield break;
-        if (type == WeaponType.Sword) ResolveSword(direction, range, hit);
-        else SpawnArrow(arrow, direction, range, hit, sceneHandle);
+        if (type == WeaponType.Sword || type==WeaponType.Lance) ResolveSword(direction, range, hit,width,type);
+        else for(int i=0;i<shots;i++)
+        {
+            float angle=shots==1?0:Mathf.Lerp(-spread/2,spread/2,(float)i/(shots-1));
+            Vector2 aim=Quaternion.Euler(0,0,angle)*direction;
+            SpawnArrow(arrow,aim,range,hit,sceneHandle,speed,targetLayers,terrainLayers);
+        }
     }
 
-    private void ResolveSword(Vector2 direction, float range, DamageInfo hit)
+    private void ResolveSword(Vector2 direction, float range, DamageInfo hit,float configuredWidth,WeaponType type)
     {
         Vector2 origin = Origin;
-        float width = Mathf.Clamp(swordWidth, .1f, 10f);
+        float width = Mathf.Clamp(CombatHitRules2D.Finite(configuredWidth)?configuredWidth:1,.1f,10f);
         float angle = Mathf.Atan2(direction.y,direction.x) * Mathf.Rad2Deg;
         // Positioned in the aim direction, starting at player's attack origin.
         Vector2 center = origin + direction * range * .5f;
@@ -308,7 +335,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
             struck.Add(target);
             target.TakeDamage(hit);
         }
-        ShowSlashRpc(origin, direction, range, width);
+        ShowMeleeRpc(type,origin, direction, range, width);
     }
 
     private bool WallBetween(Vector2 from, Vector2 to)
@@ -322,7 +349,17 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         return false;
     }
 
-    private void SpawnArrow(GameObject prefab, Vector2 direction, float range, DamageInfo hit, int sceneHandle)
+    public bool ValidProjectile(GameObject prefab) => prefab!=null&&prefab.GetComponent<NetworkObject>()!=null&&
+        prefab.GetComponent<NetworkTransform>()!=null&&prefab.GetComponent<CombatArrow2D>()!=null;
+    public GameObject DefaultProjectile => defaultArrowPrefab;
+    public void SpawnSkillProjectile(GameObject prefab,Vector2 aim,float range,float speed,DamageInfo hit,LayerMask targets,LayerMask terrain,
+        CombatStatusDefinition status=null,float statusMagnitude=1)
+    {
+        if(!IsServer||!ServerCanContinue(SceneManager.GetActiveScene().handle)||!ValidProjectile(prefab))return;
+        SpawnArrow(prefab,aim,range,hit,SceneManager.GetActiveScene().handle,speed,targets,terrain,status,statusMagnitude);
+    }
+    private void SpawnArrow(GameObject prefab, Vector2 direction, float range, DamageInfo hit, int sceneHandle,
+        float flightSpeed,LayerMask targets,LayerMask terrain,CombatStatusDefinition status=null,float statusMagnitude=1)
     {
         if (prefab == null) return;
         GameObject arrow = null;
@@ -333,8 +370,8 @@ public sealed class PlayerCombat2D : NetworkBehaviour
             arrow = Instantiate(prefab, new Vector3(origin.x,origin.y,transform.position.z), Quaternion.Euler(0,0,angle));
             var projectile = arrow.GetComponent<CombatArrow2D>();
             var net = arrow.GetComponent<NetworkObject>();
-            projectile.Initialize(this, direction, Mathf.Clamp(arrowSpeed,1f,100f), range,
-                hit,targetLayers,terrainLayers,sceneHandle);
+            projectile.Initialize(this, direction, Mathf.Clamp(flightSpeed,1f,100f), range,
+                hit,targets,terrain,sceneHandle,status,statusMagnitude);
             net.Spawn(true);
             if (!net.IsSpawned) Destroy(arrow);
         }
@@ -356,7 +393,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (IsOwner) localNextAttack = Time.time + Mathf.Max(.08f,duration - .03f);
         if (style == WeaponType.Sword && floatingSword != null)
             floatingSword.PlayCombatAnimation(aim, duration);
-        if (style == WeaponType.Bow && bowAnimator != null && !string.IsNullOrEmpty(bowTrigger))
+        if (style != WeaponType.Sword && style != WeaponType.Lance && bowAnimator != null && !string.IsNullOrEmpty(bowTrigger))
         {
             foreach (var parameter in bowAnimator.parameters)
                 if (parameter.type == AnimatorControllerParameterType.Trigger && parameter.name == bowTrigger)
@@ -366,12 +403,13 @@ public sealed class PlayerCombat2D : NetworkBehaviour
     }
 
     [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-    private void ShowSlashRpc(Vector2 origin, Vector2 aim, float range, float width)
+    private void ShowMeleeRpc(WeaponType type,Vector2 origin, Vector2 aim, float range, float width)
     {
-        if (swordSlashPrefab == null || swordSlashPrefab.GetComponentInChildren<NetworkObject>(true) != null) return;
+        var prefab=type==WeaponType.Lance?lanceThrustPrefab:swordSlashPrefab;
+        if (prefab == null || prefab.GetComponentInChildren<NetworkObject>(true) != null) return;
         Vector2 center = origin + aim * range * .5f;
         float angle = Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
-        var effect = Instantiate(swordSlashPrefab, new Vector3(center.x, center.y, transform.position.z),
+        var effect = Instantiate(prefab, new Vector3(center.x, center.y, transform.position.z),
             Quaternion.Euler(0,0,angle));
         effect.transform.localScale = new Vector3(range,width,1f);
         Destroy(effect,.16f);

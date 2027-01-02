@@ -18,6 +18,59 @@ public class EncounterMapGenerator : NetworkBehaviour
     [SerializeField] private GameObject extractionPortalPrefab;
     [Tooltip("Optional special Depth portal prefab; empty uses Next Dungeon Portal Prefab.")]
     [SerializeField] private GameObject depthPortalPrefab;
+    [Serializable]
+    private sealed class BiomePortalColor
+    {
+        public QuestDungeonProfile mapProfile;
+        [ColorUsage(false, false)] public Color color = Color.white;
+    }
+
+    [Header("Debug / Portal biome colors")]
+    [SerializeField] private bool tintPortalsByBiome = true;
+    [Tooltip("Overrides by destination map profile. All tiers use the same biome color.")]
+    [SerializeField] private BiomePortalColor[] biomePortalColors = Array.Empty<BiomePortalColor>();
+
+    // Only the host resolves the tint from the frozen encounter route.
+    // 0 is no override; the highest byte is a flag, the other bytes are RGB.
+    internal uint GetPortalBiomeTint(int slot)
+    {
+        if (!IsServer || !tintPortalsByBiome ||
+            !TryGetNextChoice(slot, out var map, out _, out _)) return 0u;
+
+        Color color;
+        foreach (var entry in biomePortalColors ?? Array.Empty<BiomePortalColor>())
+        {
+            if (entry == null || entry.mapProfile != map) continue;
+            return PackPortalColor(entry.color);
+        }
+
+        string id = (map.profileId ?? "").Trim().ToLowerInvariant();
+        switch (id)
+        {
+            case "forest":
+            case "map_forest":
+                color = new Color32(82, 220, 100, 255);
+                break;
+            case "cave":
+            case "map_cave":
+                color = new Color32(166, 105, 240, 255);
+                break;
+            default:
+                // Deterministic hue for new maps without an Inspector override.
+                uint hash = 2166136261u;
+                foreach (char c in id) hash = unchecked((hash ^ c) * 16777619u);
+                color = Color.HSVToRGB((hash % 360u) / 360f, .68f, .95f);
+                break;
+        }
+        return PackPortalColor(color);
+    }
+
+    private static uint PackPortalColor(Color color)
+    {
+        Color32 rgb = color;
+        return 0x01000000u | ((uint)rgb.r << 16) | ((uint)rgb.g << 8) | rgb.b;
+    }
+
     public static EncounterMapGenerator Instance { get; private set; }
     public bool PortalsReady { get; private set; }
     public bool ArrivalConfirmed { get; private set; }

@@ -768,6 +768,7 @@ GameObject:
   - component: {fileID: 3716941457165903372}
   - component: {fileID: 1869426527760406591}
   - component: {fileID: 3810660872998179444}
+  - component: {fileID: 3263044807572254630}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1965,6 +1966,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   staminaRegenRate: 15
   staminaRegenDelay: 1
+  balance: {fileID: 11400000, guid: 30a726328bae0f24aa9f97245537106e, type: 2}
   Strength:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
@@ -2607,6 +2609,7 @@ MonoBehaviour:
   arrowSpeed: 24
   defaultArrowPrefab: {fileID: 8163396676323634672, guid: f7c4e34151fd3e94483ff32870dbc6c3, type: 3}
   swordSlashPrefab: {fileID: 1885012806828353278, guid: e02cbb306352d1d4884661d867f1687c, type: 3}
+  lanceThrustPrefab: {fileID: 0}
   bowAnimator: {fileID: 0}
   bowTrigger: Attack
   debugLog: 1
@@ -2652,6 +2655,29 @@ MonoBehaviour:
   maxViewportOffset: 0.22
   overrideFollowDamping: 1
   followDamping: 0.22
+--- !u!114 &3263044807572254630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6393812935476564298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bdfeb0c7621b3d34291aaf973a731803, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
+  catalog: {fileID: 11400000, guid: b321b1aefd78eb44d8d1c644b9bfb70e, type: 2}
+  targetLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  terrainLayers:
+    serializedVersion: 2
+    m_Bits: 8
+  createLocalCanvas: 1
+  canvasPrefab: {fileID: 3455984806464099992, guid: 6153797d5918f05498f298f2589f145e, type: 3}
+  treeKey: 25
 --- !u!1 &6837244014075259901
 GameObject:
   m_ObjectHideFlags: 0

@@ -23,10 +23,10 @@ public class PlayerMovement : NetworkBehaviour
 
     [Header("Jump Stamina Cost")]
     [SerializeField, Min(0)]
-    private int jumpStaminaCost = 10;
+    private int jumpStaminaCost = 0;
 
     [SerializeField, Min(0)]
-    private int extraJumpStaminaCost = 15;
+    private int extraJumpStaminaCost = 3;
 
     [Header("Gravity")]
     [SerializeField] private float baseGravity = 3f;
@@ -64,6 +64,12 @@ public class PlayerMovement : NetworkBehaviour
     public void SetFacingRight(bool right) => facingRight = right;
 
     private bool jumpRequestPending;
+    private float knockbackUntil;
+    public void ApplyCombatKnockback(Vector2 impulse)
+    {
+        if(!IsOwner||!IsSpawned)return;
+        rb.linearVelocity+=impulse;knockbackUntil=Time.time+.15f;
+    }
 
     private void Awake()
     {
@@ -90,7 +96,7 @@ public class PlayerMovement : NetworkBehaviour
 
         if (PauseMenu.IsPaused ||
             !playerStats.IsInitialized.Value ||
-            playerStats.IsDead.Value)
+            playerStats.IsDead.Value || playerStats.CombatStunned.Value)
         {
             moveInput = 0f;
             jumpBufferCounter = 0f;
@@ -182,7 +188,7 @@ public class PlayerMovement : NetworkBehaviour
         if (!playerStats.IsInitialized.Value)
             return;
 
-        if (playerStats.IsDead.Value)
+        if (playerStats.IsDead.Value || playerStats.CombatStunned.Value)
         {
             rb.linearVelocity = new Vector2(
                 0f,
@@ -208,7 +214,7 @@ public class PlayerMovement : NetworkBehaviour
         if (IsDashLocked)
             return;
 
-        HandleHorizontalMovement();
+        if(Time.time>=knockbackUntil) HandleHorizontalMovement();
         HandleGravity();
     }
 
@@ -266,7 +272,7 @@ public class PlayerMovement : NetworkBehaviour
             return false;
 
         if (!playerStats.IsInitialized.Value ||
-            playerStats.IsDead.Value)
+            playerStats.IsDead.Value || playerStats.CombatStunned.Value)
             return false;
 
         int staminaCost = isExtraJump
@@ -298,7 +304,7 @@ public class PlayerMovement : NetworkBehaviour
         if (!approved || !IsOwner)
             return;
 
-        if (playerStats.IsDead.Value)
+        if (playerStats.IsDead.Value || playerStats.CombatStunned.Value)
             return;
 
         if (!isActiveAndEnabled)
@@ -345,7 +351,7 @@ public class PlayerMovement : NetworkBehaviour
 
     private void HandleHorizontalMovement()
     {
-        float targetSpeed = moveInput * moveSpeed;
+        float targetSpeed = moveInput * moveSpeed * playerStats.MovementMultiplier.Value;
 
         float rate = Mathf.Abs(targetSpeed) > 0.01f
             ? acceleration

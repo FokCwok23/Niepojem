@@ -1,5 +1,6 @@
 using UnityEngine;
 using Unity.Netcode;
+using Unity.Collections;
 
 [RequireComponent(typeof(PlayerEquipment))]
 public class PlayerStats : NetworkBehaviour
@@ -17,6 +18,33 @@ public class PlayerStats : NetworkBehaviour
     private PlayerEquipment equipment;
 
     private CharacterStats baseStats = new CharacterStats();
+
+    [Header("Combat balance")]
+    [SerializeField] private CombatBalanceProfile balance;
+    private CombatBalanceProfile fallbackBalance;
+    private PlayerSkillBook skills;
+    private CombatModifierSet modifiers = new CombatModifierSet();
+    private CharacterData initializingCharacter;
+    private float nextDerivedRefresh;
+    public readonly NetworkVariable<float> PhysicalPower = new();
+    public readonly NetworkVariable<float> ArmorPenetration = new();
+    public readonly NetworkVariable<float> KnockbackResistance = new();
+    public readonly NetworkVariable<float> AttackSpeed = new();
+    public readonly NetworkVariable<float> CriticalChance = new();
+    public readonly NetworkVariable<float> CriticalDamage = new();
+    public readonly NetworkVariable<float> MagicPower = new();
+    public readonly NetworkVariable<float> HealingPower = new();
+    public readonly NetworkVariable<float> SummonPower = new();
+    public readonly NetworkVariable<float> MovementMultiplier = new(1f);
+    public readonly NetworkVariable<bool> CombatStunned = new(false);
+    public readonly NetworkVariable<FixedString4096Bytes> VisibleStatuses = new(default,NetworkVariableReadPermission.Owner,NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> FireResistance = new(), FrostResistance = new(), LightningResistance = new(),
+        PoisonResistance = new(), HolyResistance = new(), ShadowResistance = new();
+    public int UsableManaMax => Mathf.Max(0,MaxMana.Value-(skills!=null&&skills.Ready?skills.ReservedMana:0));
+    public float CombatModifier(SkillModifierKind kind) => modifiers.Get(kind);
+    public CombatResistances Resistances => new CombatResistances{physical=Armor.Value,magic=MagicResistance.Value,
+        fire=FireResistance.Value,frost=FrostResistance.Value,lightning=LightningResistance.Value,
+        poison=PoisonResistance.Value,holy=HolyResistance.Value,shadow=ShadowResistance.Value};
 
     // PRIMARY STATISTICS
 
@@ -87,6 +115,7 @@ public class PlayerStats : NetworkBehaviour
     private void Awake()
     {
         equipment = GetComponent<PlayerEquipment>();
+        skills = GetComponent<PlayerSkillBook>();
     }
 
     public override void OnNetworkSpawn()
@@ -120,6 +149,8 @@ public class PlayerStats : NetworkBehaviour
         }
 
         baseStats = new CharacterStats();
+        if(fallbackBalance!=null)Destroy(fallbackBalance);
+        fallbackBalance=null;
 
         staminaRegenBuffer = 0f;
         lastStaminaUseTime = 0f;
@@ -140,7 +171,9 @@ public class PlayerStats : NetworkBehaviour
             return;
 
         SetBaseStats(stats);
+        initializingCharacter=character;
         RecalculateTotalStats();
+        initializingCharacter=null;
 
         CurrentHealth.Value =
             character != null &&
@@ -277,84 +310,58 @@ public class PlayerStats : NetworkBehaviour
         if (!IsServer || !IsSpawned)
             return;
 
-        CharacterStats bonuses = new CharacterStats();
-
-        int totalArmor = 0;
-        int totalMagicResistance = 0;
-
-        if (equipment != null &&
-            equipment.IsSpawned &&
-            equipment.IsEquipmentInitialized.Value &&
-            !IsPermanentlyDead)
+        CharacterStats bonuses = equipment != null && equipment.IsSpawned && equipment.IsEquipmentInitialized.Value &&
+            !IsPermanentlyDead ? equipment.GetTotalStatBonuses() ?? new CharacterStats() : new CharacterStats();
+        modifiers = new CombatModifierSet();
+        CombatResistances resist = default;
+        if(!IsPermanentlyDead) CombatModifierSet.CollectEquipment(equipment,modifiers,ref resist);
+        if(skills!=null)
         {
-            bonuses = equipment.GetTotalStatBonuses()
-                ?? new CharacterStats();
-
-            totalArmor = equipment.GetTotalArmor();
-
-            totalMagicResistance =
-                equipment.GetTotalMagicResistance();
+            if(initializingCharacter!=null)skills.CollectInitialPassives(modifiers,initializingCharacter);
+            else skills.CollectModifiers(modifiers);
         }
-
-        EquipmentStrength.Value = bonuses.strength;
-        EquipmentDexterity.Value = bonuses.dexterity;
-        EquipmentIntelligence.Value = bonuses.intelligence;
-        EquipmentVitality.Value = bonuses.vitality;
-        EquipmentPrecision.Value = bonuses.precision;
-        EquipmentFaith.Value = bonuses.faith;
-
-        Strength.Value = CombineStat(
-            baseStats.strength,
-            bonuses.strength
-        );
-
-        Dexterity.Value = CombineStat(
-            baseStats.dexterity,
-            bonuses.dexterity
-        );
-
-        Intelligence.Value = CombineStat(
-            baseStats.intelligence,
-            bonuses.intelligence
-        );
-
-        Vitality.Value = CombineStat(
-            baseStats.vitality,
-            bonuses.vitality
-        );
-
-        Precision.Value = CombineStat(
-            baseStats.precision,
-            bonuses.precision
-        );
-
-        Faith.Value = CombineStat(
-            baseStats.faith,
-            bonuses.faith
-        );
-
-        Armor.Value = Mathf.Max(0, totalArmor);
-
-        MagicResistance.Value =
-            Mathf.Max(0, totalMagicResistance);
-
-        MaxHealth.Value = CalculateResource(
-            2,
-            Vitality.Value,
-            0.5
-        );
-
-        MaxMana.Value = CalculateResource(
-            2,
-            Intelligence.Value,
-            0.5
-        );
-
-        MaxStamina.Value = CalculateResource(
-            3,
-            Dexterity.Value,
-            0.5
-        );
+        var status = GetComponent<CombatStatusRuntime>();
+        if(status!=null) status.Collect(modifiers);
+        float M(SkillModifierKind k)=>modifiers.Get(k);
+        int Stat(int b,int e,SkillModifierKind k)=>CombineStat(CombineStat(b,e),Mathf.RoundToInt(M(k)));
+        EquipmentStrength.Value=bonuses.strength; EquipmentDexterity.Value=bonuses.dexterity; EquipmentIntelligence.Value=bonuses.intelligence;
+        EquipmentVitality.Value=bonuses.vitality; EquipmentPrecision.Value=bonuses.precision; EquipmentFaith.Value=bonuses.faith;
+        Strength.Value=Stat(baseStats.strength,bonuses.strength,SkillModifierKind.StrengthFlat);
+        Dexterity.Value=Stat(baseStats.dexterity,bonuses.dexterity,SkillModifierKind.DexterityFlat);
+        Intelligence.Value=Stat(baseStats.intelligence,bonuses.intelligence,SkillModifierKind.IntelligenceFlat);
+        Vitality.Value=Stat(baseStats.vitality,bonuses.vitality,SkillModifierKind.VitalityFlat);
+        Precision.Value=Stat(baseStats.precision,bonuses.precision,SkillModifierKind.PrecisionFlat);
+        Faith.Value=Stat(baseStats.faith,bonuses.faith,SkillModifierKind.FaithFlat);
+        int Def(float value,SkillModifierKind k)=>SkillCatalog.Finite(value)?Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp(value+M(k),0,100000)),0,100000):0;
+        Armor.Value=Def(resist.physical,SkillModifierKind.ArmorFlat);
+        MagicResistance.Value=SkillCatalog.Finite(resist.magic)?Mathf.RoundToInt(Mathf.Clamp(resist.magic,0,100000)):0;
+        FireResistance.Value=Def(resist.fire,SkillModifierKind.FireResistanceFlat);
+        FrostResistance.Value=Def(resist.frost,SkillModifierKind.FrostResistanceFlat);
+        LightningResistance.Value=Def(resist.lightning,SkillModifierKind.LightningResistanceFlat);
+        PoisonResistance.Value=Def(resist.poison,SkillModifierKind.PoisonResistanceFlat);
+        HolyResistance.Value=Def(resist.holy,SkillModifierKind.HolyResistanceFlat);
+        ShadowResistance.Value=Def(resist.shadow,SkillModifierKind.ShadowResistanceFlat);
+        if(balance==null && fallbackBalance==null)fallbackBalance=ScriptableObject.CreateInstance<CombatBalanceProfile>();
+        var profile=balance!=null?balance:fallbackBalance;
+        var t=GetTotalStats();
+        float Derived(DerivedStatRule rule,SkillModifierKind k,float max)=>Mathf.Clamp((rule?.Evaluate(t)??0)+M(k),0,max);
+        PhysicalPower.Value=Derived(profile.physicalPower,SkillModifierKind.PhysicalPowerPercent,1000);
+        ArmorPenetration.Value=Derived(profile.armorPenetration,SkillModifierKind.ArmorPenetrationPercent,90);
+        KnockbackResistance.Value=Derived(profile.knockbackResistance,SkillModifierKind.KnockbackResistancePercent,100);
+        AttackSpeed.Value=Derived(profile.attackSpeed,SkillModifierKind.AttackSpeedPercent,500);
+        CriticalChance.Value=Derived(profile.criticalChance,SkillModifierKind.CriticalChancePoints,100);
+        CriticalDamage.Value=Derived(profile.criticalDamage,SkillModifierKind.CriticalDamagePoints,500);
+        MagicPower.Value=Derived(profile.magicPower,SkillModifierKind.MagicPowerPercent,1000);
+        HealingPower.Value=Derived(profile.healingPower,SkillModifierKind.HealingPowerPercent,1000);
+        SummonPower.Value=Derived(profile.summonPower,SkillModifierKind.SummonPowerPercent,1000);
+        MaxHealth.Value=CombatBalanceProfile.Resource(profile.health,t,M(SkillModifierKind.MaxHealthFlat),profile.extraResourceCap);
+        MaxMana.Value=CombatBalanceProfile.Resource(profile.mana,t,M(SkillModifierKind.MaxManaFlat),profile.extraResourceCap);
+        MaxStamina.Value=CombatBalanceProfile.Resource(profile.stamina,t,M(SkillModifierKind.MaxStaminaFlat),profile.extraResourceCap);
+        CombatStunned.Value=status!=null&&status.Stunned;
+        MovementMultiplier.Value=Mathf.Clamp(1+M(SkillModifierKind.MovementSpeedPercent)/100f,.05f,3f)*(status!=null?status.SpeedMultiplier:1f);
+        var json=status!=null?status.VisibleJson():"";
+        var snapshot=new FixedString4096Bytes(json);
+        if(!VisibleStatuses.Value.Equals(snapshot))VisibleStatuses.Value=snapshot;
 
         // Do not refill resources after
         // equipping or removing an item.
@@ -398,23 +405,23 @@ public class PlayerStats : NetworkBehaviour
         );
     }
 
-   private static int CalculateResource(
-    int baseValue,
-    int stat,
-    double multiplier)
-{
-    double result = baseValue + stat * multiplier;
+    private static int CalculateResource(
+        int baseValue,
+        int stat,
+        int multiplier)
+    {
+        long result =
+            (long)baseValue +
+            (long)stat * multiplier;
 
-    result = System.Math.Round(
-        result,
-        System.MidpointRounding.AwayFromZero
-    );
-
-    return (int)System.Math.Max(
-        1d,
-        System.Math.Min(int.MaxValue, result)
-    );
-}
+        return (int)System.Math.Max(
+            1L,
+            System.Math.Min(
+                int.MaxValue,
+                result
+            )
+        );
+    }
 
     // DAMAGE
 
@@ -442,6 +449,20 @@ public class PlayerStats : NetworkBehaviour
         {
             EnterDownedState();
         }
+    }
+
+    public void ApplyKnockback(Vector2 impulse)
+    {
+        if(!IsServer||!IsSpawned||!IsAlive||!SkillCatalog.Finite(impulse.x)||!SkillCatalog.Finite(impulse.y))return;
+        impulse=Vector2.ClampMagnitude(impulse,30)*(1-Mathf.Clamp01(KnockbackResistance.Value/100f));
+        KnockbackRpc(impulse);
+    }
+    [Rpc(SendTo.Owner,InvokePermission=RpcInvokePermission.Server)]
+    private void KnockbackRpc(Vector2 impulse)
+    {
+        if(!IsOwner||!IsAlive)return;
+        var movement=GetComponent<PlayerMovement>();
+        if(movement!=null)movement.ApplyCombatKnockback(impulse);
     }
 
     // DOWNED STATE
@@ -542,6 +563,7 @@ public class PlayerStats : NetworkBehaviour
         if (!IsServer ||
             !IsInitialized.Value ||
             !IsAlive ||
+            CombatStunned.Value ||
             amount <= 0)
             return false;
 
@@ -565,7 +587,7 @@ public class PlayerStats : NetworkBehaviour
 
         CurrentMana.Value += Mathf.Min(
             amount,
-            MaxMana.Value - CurrentMana.Value
+            Mathf.Max(0, UsableManaMax - CurrentMana.Value)
         );
     }
 
@@ -576,6 +598,7 @@ public class PlayerStats : NetworkBehaviour
         if (!IsServer ||
             !IsInitialized.Value ||
             !IsAlive ||
+            CombatStunned.Value ||
             amount <= 0)
             return false;
 
@@ -616,6 +639,12 @@ public class PlayerStats : NetworkBehaviour
             !IsAlive)
             return;
 
+        if (Time.unscaledTime >= nextDerivedRefresh)
+        {
+            if(skills!=null)skills.EnsureServerProgress();
+            nextDerivedRefresh=Time.unscaledTime+.15f;
+            RecalculateTotalStats();
+        }
         RegenerateStamina();
     }
 

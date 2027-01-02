@@ -35,6 +35,46 @@ public class HubReturnPortal : NetworkBehaviour
         new NetworkVariable<FixedString128Bytes>();
     public string DestinationLabel => destinationLabel.Value.ToString();
 
+    [Header("Debug / Encounter portal tint")]
+    [Tooltip("Assign only the SpriteRenderers that should change color. Empty = all child SpriteRenderers.")]
+    [SerializeField] private SpriteRenderer[] portalTintRenderers;
+    private readonly NetworkVariable<uint> destinationBiomeTint = new NetworkVariable<uint>(
+        0u, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private uint configuredBiomeTint;
+    private SpriteRenderer[] activeTintRenderers;
+    private Color[] originalTintColors;
+
+    private void CachePortalTintRenderers()
+    {
+        activeTintRenderers = portalTintRenderers != null && portalTintRenderers.Length > 0
+            ? portalTintRenderers : GetComponentsInChildren<SpriteRenderer>(true);
+        originalTintColors = new Color[activeTintRenderers.Length];
+        for (int i = 0; i < activeTintRenderers.Length; i++)
+            if (activeTintRenderers[i] != null)
+                originalTintColors[i] = activeTintRenderers[i].color;
+    }
+
+    private void ApplyBiomeTint(uint packed)
+    {
+        if (activeTintRenderers == null || originalTintColors == null) return;
+        bool hasTint = packed != 0u;
+        float red = ((packed >> 16) & 255u) / 255f;
+        float green = ((packed >> 8) & 255u) / 255f;
+        float blue = (packed & 255u) / 255f;
+
+        for (int i = 0; i < activeTintRenderers.Length; i++)
+        {
+            SpriteRenderer renderer = activeTintRenderers[i];
+            if (renderer == null) continue;
+            // Keep the prefab's alpha. A disabled tint restores the exact original color.
+            renderer.color = hasTint
+                ? new Color(red, green, blue, originalTintColors[i].a)
+                : originalTintColors[i];
+        }
+    }
+
+    private void OnBiomeTintChanged(uint previous, uint current) => ApplyBiomeTint(current);
+
     // Called only by the server, before spawning the prefab.
     internal void ConfigureEncounterExit(EncounterMapGenerator owner, int slot, string label)
     {
@@ -43,6 +83,7 @@ public class HubReturnPortal : NetworkBehaviour
         nextSlot = slot;
         exitKind = slot < 0 ? ExitKind.Extract : ExitKind.Continue;
         configuredLabel = label;
+        configuredBiomeTint = slot >= 0 && owner != null ? owner.GetPortalBiomeTint(slot) : 0u;
     }
 
     internal bool CanReadyForObjective(out string reason)
@@ -140,6 +181,8 @@ public class HubReturnPortal : NetworkBehaviour
         ownsTransition = false;
         inventoriesLocked = false;
 
+        CachePortalTintRenderers();
+        destinationBiomeTint.OnValueChanged += OnBiomeTintChanged;
         if (IsServer)
         {
             string label = configuredLabel;
@@ -148,12 +191,23 @@ public class HubReturnPortal : NetworkBehaviour
                     ? "Dungeon exit" : "Extraction";
             if (System.Text.Encoding.UTF8.GetByteCount(label) > 125) label = "Expedition portal";
             destinationLabel.Value = new FixedString128Bytes(label);
+            destinationBiomeTint.Value = configuredBiomeTint;
             readySystem.AllPlayersReady += BeginHubReturn;
         }
+
+        // Initial replicated value must also be applied on clients (including late joins).
+        if (destinationBiomeTint.Value != 0u)
+            ApplyBiomeTint(destinationBiomeTint.Value);
     }
 
     public override void OnNetworkDespawn()
     {
+        destinationBiomeTint.OnValueChanged -= OnBiomeTintChanged;
+        if (destinationBiomeTint.Value != 0u) ApplyBiomeTint(0u);
+        activeTintRenderers = null;
+        originalTintColors = null;
+        configuredBiomeTint = 0u;
+
         if (readySystem != null)
         {
             readySystem.AllPlayersReady -= BeginHubReturn;

@@ -17,6 +17,7 @@ public class HotbarUI : MonoBehaviour
     [SerializeField] private float keyFontSize = 14f;
 
     private PlayerInventory playerInventory;
+    private PlayerCombat2D combat;
 
     private InventorySlotUI[] slots =
         new InventorySlotUI[InventoryData.HotbarCapacity];
@@ -212,6 +213,9 @@ public class HotbarUI : MonoBehaviour
         UnbindInventory();
 
         playerInventory = foundInventory;
+        combat = playerInventory != null
+            ? playerInventory.GetComponent<PlayerCombat2D>()
+            : null;
 
         if (playerInventory == null)
         {
@@ -234,6 +238,12 @@ public class HotbarUI : MonoBehaviour
         if (playerInventory == null ||
             !playerInventory.IsSpawned ||
             !playerInventory.IsOwner)
+            return false;
+
+        // Only show item slots during combat when the inventory is opened for
+        // drag-and-drop management. HotbarInput still blocks all item shortcuts.
+        if (combat != null && combat.IsCombatModeActive &&
+            (inventoryUI == null || !inventoryUI.IsOpen))
             return false;
 
         PlayerStats stats =
@@ -362,6 +372,7 @@ private void UpdateInteraction()
         }
 
         playerInventory = null;
+        combat = null;
     }
 
     private void OnDisable()

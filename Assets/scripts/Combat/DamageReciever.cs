@@ -29,14 +29,17 @@ public class DamageReceiver : NetworkBehaviour, IDamageable
         int finalDamage =
             DamageCalculator.CalculateDamage(
                 damage,
-                playerStats.Armor.Value,
-                playerStats.MagicResistance.Value
+                playerStats.Resistances
             );
 
         if (finalDamage <= 0)
             return;
 
         playerStats.ApplyDamage(finalDamage);
+        Vector2 push=damage.knockback;
+        if(damage.source!=null&&SkillCatalog.Finite(damage.radialKnockback)&&damage.radialKnockback>0)
+            push+=((Vector2)transform.position-(Vector2)damage.source.transform.position).normalized*Mathf.Clamp(damage.radialKnockback,0,30);
+        if(push.sqrMagnitude>0)playerStats.ApplyKnockback(push);
 
         if (feedback != null)
             feedback.OnDamaged(finalDamage);

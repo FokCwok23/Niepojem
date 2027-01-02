@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3d30d918da6c0d4ba59389a43ed58ff, type: 3}
+  m_Name: SkillCatalog
+  m_EditorClassIdentifier: 
+  passiveSlots: 3
+  startingPoints: 0
+  pointsPerLevel: 1
+  allowResetInSafeScenes: 1
+  trees:
+  - {fileID: 11400000, guid: 8b5d66f47d5b5a04d8a390729b42089f, type: 2}
+  - {fileID: 11400000, guid: ef564ddd1bcab854296986b9abbc0fa5, type: 2}
+  - {fileID: 11400000, guid: a672da42e359e014d89cfdcfeff4c30e, type: 2}
+  - {fileID: 11400000, guid: 5c13ec9ef8ac89a4983d437661e5be30, type: 2}
+  - {fileID: 11400000, guid: 75a41ce89c0902f4e8b2986e11bcd9c5, type: 2}
+  - {fileID: 11400000, guid: 630407c8c51c6d24b873c4a21ef648ed, type: 2}
+  - {fileID: 11400000, guid: 45a3274c41f13734d9031aebcf7db890, type: 2}
+  - {fileID: 11400000, guid: b4c57a890d8a24f46b74ff8f42e5e016, type: 2}
+  - {fileID: 11400000, guid: b0f5600d891fc264682a43c31337335f, type: 2}
+  - {fileID: 11400000, guid: 908b41fb9c24285409be030443f46198, type: 2}
+  - {fileID: 11400000, guid: 58a2b1f156f5e9b4ea00d7e30d0b514f, type: 2}
+  - {fileID: 11400000, guid: 65aac1126222fdb408f7a58d71f77dca, type: 2}
+  - {fileID: 11400000, guid: 910ae7db3f67f32408f870eb9eccf08f, type: 2}
+  - {fileID: 11400000, guid: 4469424652ed49349aa30bfebd3795fb, type: 2}
+  - {fileID: 11400000, guid: 965a00847f07f514da555e77d149e866, type: 2}
+  - {fileID: 11400000, guid: 437f25b712403544398876b71996b5aa, type: 2}
+  - {fileID: 11400000, guid: eba6d1d119dd34a4a8c23c34f72254a3, type: 2}
+  - {fileID: 11400000, guid: afcc0eef26f549343949fcf4b0abb27b, type: 2}
+  - {fileID: 11400000, guid: e8a2fc26b64e2b840bff06531fc03325, type: 2}
+  - {fileID: 11400000, guid: 3df35392b659fa142884d5ba7a73010d, type: 2}
+  - {fileID: 11400000, guid: 6466b1711fe44e546bbba2e3c4278b6b, type: 2}
