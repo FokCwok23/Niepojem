@@ -160,6 +160,13 @@ public class InfiniteParallaxLayer : MonoBehaviour
         ApplyCameraViewConfig(force: false);
 
         Vector3 delta = cameraTransform.position - lastCameraPos;
+        if (delta.sqrMagnitude > 40000f)
+        {
+            transform.position = new Vector3(cameraTransform.position.x, transform.position.y, transform.position.z);
+            RecalculateTileLayout();
+            lastCameraPos = cameraTransform.position;
+            return;
+        }
 
         transform.position += new Vector3(
             delta.x * (1f - parallaxX),

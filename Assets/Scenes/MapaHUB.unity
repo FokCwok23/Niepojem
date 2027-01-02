@@ -24919,6 +24919,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1639741673}
   m_CullTransparentMesh: 1
+--- !u!1 &1641428805
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1641428806}
+  m_Layer: 0
+  m_Name: ArrivalPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1641428806
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1641428805}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.7660879, y: 0.13910915, z: 0}
+  m_LocalScale: {x: 0.25536263, y: 0.2782183, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1910045251}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1643615737
 GameObject:
   m_ObjectHideFlags: 0
@@ -28597,6 +28628,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
+  arrivalPoint: {fileID: 1641428806}
+  enableCityStreaming: 1
+  cityLayoutPrepared: 0
+  localPresentationRoots:
+  - {fileID: 105940739}
+  - {fileID: 191665975}
+  - {fileID: 103459268}
+  - {fileID: 1946429932}
 --- !u!114 &1910045249
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -28666,7 +28705,8 @@ Transform:
   m_LocalPosition: {x: 13.99, y: -2.01, z: -0.12956731}
   m_LocalScale: {x: 3.916, y: 3.5943, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1641428806}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1910471475

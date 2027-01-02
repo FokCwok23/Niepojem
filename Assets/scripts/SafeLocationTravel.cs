@@ -4,325 +4,275 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Persistent host coordinator. A safe-area transfer locks the whole roster,
-// saves the exact inventories, then loads the other scene. It never uses the
-// expedition ticket, floor, encounter or dungeon completion pipeline.
+// Host-authoritative individual transfers within two simultaneously loaded safe scenes.
+// The existing dungeon pipeline still performs team-wide single scene loads.
 public sealed class SafeLocationTravel : MonoBehaviour
 {
-    private sealed class Participant
+    private sealed class Transfer
     {
         public ulong clientId;
+        public ulong token;
         public PlayerCharacter character;
-        public bool requested;
-        public bool saved;
+        public CityPortal source;
+        public CityPortal destination;
+        public Vector3 arrival;
+        public float deadline;
+        public bool saveRequested, saved, warpSent, warpConfirmed;
         public ulong revision;
         public int capacity;
         public FixedString128Bytes hash;
+        public string failure;
     }
 
-    private static SafeLocationTravel active;
+    private static readonly Dictionary<ulong, Transfer> transfers = new();
+    private static SafeLocationTravel instance;
     private static ulong nextToken;
-    public static bool IsLoading => active != null;
-
-    private NetworkManager manager;
-    private PortalReadySystem sourceReady;
-    private readonly List<Participant> party = new List<Participant>();
-    private readonly List<ulong> ids = new List<ulong>();
-    private string source;
-    private string destination;
-    private ulong token;
-    private float deadline;
-    private bool loading;
-    private bool arrived;
-    private bool closing;
-    private string saveFailure;
+    private static bool citySceneLoading;
+    public static bool IsLoading => citySceneLoading || transfers.Count != 0;
+    public static bool IsPlayerTraveling(ulong clientId) => transfers.ContainsKey(clientId);
+    internal static void SetCitySceneLoading(bool value) => citySceneLoading = value;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        active = null;
+        transfers.Clear();
+        instance = null;
         nextToken = 0;
+        citySceneLoading = false;
     }
 
-    internal static bool TryStart(PortalReadySystem ready, string from, string to, out string reason)
+    // Safe location is a synchronized property of the player, not the server's active scene.
+    public static Scene SceneForPlayer(PlayerCharacter player)
     {
-        reason = "Safe travel is unavailable.";
-        NetworkManager nm = NetworkManager.Singleton;
-        if (active != null || nm == null || !nm.IsHost || !nm.IsListening ||
-            nm.ShutdownInProgress || nm.SceneManager == null ||
-            DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress ||
-            ExpeditionTravel.IsLoading ||
-            (SessionManager.Instance != null && SessionManager.Instance.IsLeaving) ||
-            ready == null || !ready.IsServer || !ready.IsSpawned ||
-            SceneManager.GetActiveScene().name != from ||
-            !ExpeditionScenes.TryGetSafeDestination(from, out string expected) || expected != to)
+        Scene active = SceneManager.GetActiveScene();
+        if (active.name != ExpeditionScenes.Hub || player == null || !player.IsSpawned)
+            return active;
+        if (player.SafeAreaLocation.Value == 1)
+            return SceneManager.GetSceneByName(ExpeditionScenes.City);
+        return active;
+    }
+
+    public static Scene GetLocalGameplayScene()
+    {
+        var player = NetworkManager.Singleton?.LocalClient?.PlayerObject;
+        return SceneForPlayer(player != null ? player.GetComponent<PlayerCharacter>() : null);
+    }
+
+    public static bool IsWorldSceneLoaded(Scene scene)
+    {
+        if (!scene.IsValid() || !scene.isLoaded) return false;
+        Scene active = SceneManager.GetActiveScene();
+        return scene == active || (active.name == ExpeditionScenes.Hub && scene.name == ExpeditionScenes.City);
+    }
+
+    public static bool IsPlayerInScene(NetworkObject player, Scene target)
+    {
+        if (player == null || !player.IsSpawned) return false;
+        var character = player.GetComponent<PlayerCharacter>();
+        return character != null && SceneForPlayer(character) == target;
+    }
+
+    internal static bool TryStart(CityPortal source, ulong id, out string reason)
+    {
+        reason = "Travel unavailable.";
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsHost || !nm.IsListening || nm.ShutdownInProgress ||
+            citySceneLoading || DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress ||
+            ExpeditionTravel.IsLoading || (SessionManager.Instance != null && SessionManager.Instance.IsLeaving) ||
+            SceneManager.GetActiveScene().name != ExpeditionScenes.Hub || source == null ||
+            transfers.ContainsKey(id) || !CityPortal.BothLocationsReady() || !source.CanClientTravel(id) ||
+            !ExpeditionScenes.TryGetSafeDestination(source.Location, out string destinationName) ||
+            !nm.ConnectedClients.TryGetValue(id, out var client) || client.PlayerObject == null)
             return false;
 
-        if (!ExpeditionScenes.IsInBuild(to))
+        var player = client.PlayerObject;
+        var character = player.GetComponent<PlayerCharacter>();
+        var destination = CityPortal.FindForScene(destinationName);
+        if (character == null || !character.CanChangeQuestsServer ||
+            character.GetServerCharacter() == null || character.GetServerCharacter().isInDungeon ||
+            !IsPlayerInScene(player, source.gameObject.scene) ||
+            destination == null || destination.ArrivalPoint == null)
+            return false;
+
+        Vector3 arrival = destination.ArrivalPoint.position;
+        if (!Finite(arrival.x) || !Finite(arrival.y) || !Finite(arrival.z) ||
+            Vector2.Distance(source.transform.position, arrival) < 1000f)
         {
-            reason = "Add " + to + " to Build Profiles exactly once.";
+            reason = "Invalid destination spawn.";
             return false;
         }
-
-        if (!ready.AreAllPlayersStillReady() || nm.ConnectedClientsList.Count == 0)
+        if (!InventoryTransitionManager.LockParty(new[]{ id }))
         {
-            reason = "All players must be ready at the same city portal.";
+            reason = "Inventory is busy.";
             return false;
         }
-
-        var roster = new List<Participant>();
-        var participantIds = new List<ulong>();
-        foreach (var client in nm.ConnectedClientsList)
-        {
-            PlayerCharacter character = client.PlayerObject != null
-                ? client.PlayerObject.GetComponent<PlayerCharacter>() : null;
-            if (character == null || !character.CanChangeQuestsServer ||
-                character.GetServerCharacter() == null || character.GetServerCharacter().isInDungeon)
-            {
-                reason = "A player is not available in a safe area.";
-                return false;
-            }
-            roster.Add(new Participant { clientId = client.ClientId, character = character });
-            participantIds.Add(client.ClientId);
-        }
-
-        if (!InventoryTransitionManager.LockParty(participantIds))
-        {
-            reason = "Could not lock every inventory.";
-            return false;
-        }
-
-        GameObject obj = null;
-        SafeLocationTravel monitor = null;
         try
         {
-            obj = new GameObject("SafeLocationTravelMonitor");
-            DontDestroyOnLoad(obj);
-            monitor = obj.AddComponent<SafeLocationTravel>();
-            monitor.manager = nm;
-            monitor.sourceReady = ready;
-            monitor.source = from;
-            monitor.destination = to;
-            monitor.party.AddRange(roster);
-            monitor.ids.AddRange(participantIds);
-            monitor.deadline = Time.realtimeSinceStartup + 40f;
+            if (instance == null)
+            {
+                var obj = new GameObject("IndividualCityTravelMonitor");
+                DontDestroyOnLoad(obj);
+                instance = obj.AddComponent<SafeLocationTravel>();
+            }
             unchecked { nextToken++; }
             if (nextToken == 0) nextToken = 1;
-            monitor.token = nextToken;
-            active = monitor;
-            nm.SceneManager.OnLoadEventCompleted += monitor.OnLoadCompleted;
-            nm.OnServerStopped += monitor.OnServerStopped;
-            Debug.Log("[CityTravel] Preparing exact saves: " + from + " -> " + to);
+            transfers.Add(id, new Transfer
+            {
+                clientId = id, token = nextToken, character = character, source = source,
+                destination = destination, arrival = arrival, deadline = Time.realtimeSinceStartup + 25f
+            });
             reason = null;
+            Debug.Log("[CityTravel] Individual preflight " + id + ": " + source.Location + " -> " + destinationName);
             return true;
         }
-        catch (System.Exception exception)
+        catch (System.Exception e)
         {
-            if (monitor != null) monitor.Close();
-            else if (obj != null) Destroy(obj);
-            InventoryTransitionManager.UnlockParty(participantIds);
-            reason = "Could not initialize travel: " + exception.Message;
+            InventoryTransitionManager.UnlockPlayer(id);
+            reason = "Could not start travel: " + e.Message;
             return false;
         }
     }
+
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     internal static void ReceiveSave(PlayerCharacter character, ulong token, bool saved,
         ulong revision, int capacity, FixedString128Bytes hash)
     {
-        SafeLocationTravel travel = active;
-        if (travel == null || travel.closing || travel.loading || token != travel.token ||
-            character == null || !character.IsServer)
-            return;
-        foreach (Participant member in travel.party)
+        if (character == null || !character.IsServer ||
+            !transfers.TryGetValue(character.OwnerClientId, out var t) || t.character != character ||
+            t.token != token || !t.saveRequested || t.saved || t.warpSent) return;
+        if (!saved || revision != t.revision || capacity != t.capacity || !hash.Equals(t.hash) ||
+            !character.MatchesSafeTravelSnapshot(revision, capacity, hash))
         {
-            if (member.character != character || member.clientId != character.OwnerClientId ||
-                !member.requested || member.saved)
-                continue;
-            if (!saved || revision != member.revision || capacity != member.capacity ||
-                !hash.Equals(member.hash) ||
-                !character.MatchesSafeTravelSnapshot(revision, capacity, hash))
-            {
-                travel.saveFailure = "A player could not confirm their safe save.";
-                return;
-            }
-            member.saved = true;
+            t.failure = "Safe save could not be confirmed.";
             return;
         }
+        t.saved = true;
     }
 
-    private bool RosterAndLocksValid()
+    internal static void ReceiveWarp(PlayerCharacter character, ulong token, bool accepted)
     {
-        if (manager == null || manager.ConnectedClientsList.Count != party.Count)
-            return false;
-        foreach (Participant member in party)
-        {
-            if (!manager.ConnectedClients.TryGetValue(member.clientId, out var client) ||
-                client.PlayerObject == null || !client.PlayerObject.IsSpawned ||
-                member.character == null || client.PlayerObject != member.character.NetworkObject ||
-                !InventoryTransitionManager.IsPlayerLocked(member.clientId))
-                return false;
-            PlayerStats stats = client.PlayerObject.GetComponent<PlayerStats>();
-            if (stats == null || !stats.IsInitialized.Value || !stats.IsAlive)
-                return false;
-        }
-        return true;
+        if (character == null || !character.IsServer ||
+            !transfers.TryGetValue(character.OwnerClientId, out var t) || t.character != character ||
+            t.token != token || !t.warpSent || t.warpConfirmed) return;
+        if (!accepted) t.failure = "Destination unavailable on the owner.";
+        else t.warpConfirmed = true;
     }
 
     private void Update()
     {
-        if (closing)
-            return;
-        if (manager == null || !manager.IsListening || manager.ShutdownInProgress)
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsListening || nm.ShutdownInProgress)
         {
-            Close();
-            return;
-        }
-
-        if (!RosterAndLocksValid() || Time.realtimeSinceStartup >= deadline)
-        {
-            Fail("Party, inventory lock or transfer deadline changed.");
+            transfers.Clear();
+            instance = null;
+            Destroy(gameObject);
             return;
         }
-
-        if (loading)
+        // Separate, independently locked travelers; concurrent RPCs can modify the collection.
+        foreach (var t in new List<Transfer>(transfers.Values))
+            if (transfers.ContainsKey(t.clientId)) Tick(nm, t);
+        if (transfers.Count == 0)
         {
-            if (!arrived || SceneManager.GetActiveScene().name != destination)
-                return;
-            // Do not release until every participant still has its saved inventory.
-            foreach (Participant member in party)
-                if (!member.character.MatchesSafeTravelSnapshot(member.revision, member.capacity, member.hash))
-                {
-                    Fail("Inventory changed during safe scene loading.");
-                    return;
-                }
-            InventoryTransitionManager.UnlockParty(ids);
-            Debug.Log("[CityTravel] Arrived: " + destination);
-            Close();
-            return;
-        }
-
-        if (SceneManager.GetActiveScene().name != source || sourceReady == null ||
-            !sourceReady.AreAllPlayersStillReady())
-        {
-            Fail("A player left the portal or the source scene changed.");
-            return;
-        }
-        if (saveFailure != null)
-        {
-            Fail(saveFailure);
-            return;
-        }
-
-        bool allSaved = true;
-        foreach (Participant member in party)
-        {
-            if (!member.requested && member.character.TryGetSafeTravelSnapshot(
-                    out member.revision, out member.capacity, out member.hash))
-            {
-                // Set flag BEFORE RPC: a host-owner response can be synchronous.
-                member.requested = true;
-                member.character.RequestSafeTravelSave(token, source,
-                    member.revision, member.capacity, member.hash);
-            }
-            if (saveFailure != null)
-            {
-                Fail(saveFailure);
-                return;
-            }
-            if (!member.saved)
-                allSaved = false;
-        }
-
-        if (!allSaved)
-            return;
-        foreach (Participant member in party)
-            if (!member.character.MatchesSafeTravelSnapshot(member.revision, member.capacity, member.hash))
-            {
-                Fail("Saved inventory no longer matches.");
-                return;
-            }
-
-        loading = true;
-        deadline = Time.realtimeSinceStartup + 90f;
-        try
-        {
-            SceneEventProgressStatus result = manager.SceneManager.LoadScene(destination, LoadSceneMode.Single);
-            if (result != SceneEventProgressStatus.Started)
-            {
-                loading = false;
-                Fail("Scene load rejected: " + result);
-            }
-            else
-                Debug.Log("[CityTravel] Loading " + destination);
-        }
-        catch (System.Exception exception)
-        {
-            // Unknown outcome: all participants already completed a safe save.
-            Fail("Scene load outcome uncertain: " + exception.Message);
+            instance = null;
+            Destroy(gameObject);
         }
     }
 
-    private void OnLoadCompleted(string scene, LoadSceneMode mode, List<ulong> completed, List<ulong> timedOut)
+    private static void Tick(NetworkManager nm, Transfer t)
     {
-        if (closing || !loading || scene != destination || mode != LoadSceneMode.Single)
+        if (!nm.ConnectedClients.TryGetValue(t.clientId, out var client) ||
+            client.PlayerObject == null || t.character == null || !t.character.IsSpawned ||
+            client.PlayerObject != t.character.NetworkObject)
+        {
+            transfers.Remove(t.clientId);
+            return; // Disconnected player object owns no surviving lock.
+        }
+
+        var stats = t.character.GetComponent<PlayerStats>();
+        if (t.failure != null || Time.realtimeSinceStartup >= t.deadline ||
+            stats == null || !stats.IsInitialized.Value || !stats.IsAlive ||
+            !InventoryTransitionManager.IsPlayerLocked(t.clientId) ||
+            SceneManager.GetActiveScene().name != ExpeditionScenes.Hub ||
+            t.source == null || t.destination == null)
+        {
+            Fail(nm, t, t.failure ?? "Travel cancelled, expired or changed.");
             return;
-        foreach (ulong id in ids)
-            if (!completed.Contains(id) || timedOut.Contains(id))
+        }
+
+        if (t.warpSent)
+        {
+            // Owner RPC acknowledgement is necessary, but not sufficient. Wait until
+            // the owner's NetworkTransform has actually reached the server's arrival.
+            float distance = Vector2.Distance(t.character.transform.position, t.arrival);
+            if (!t.warpConfirmed || !Finite(distance) || distance > 4f) return;
+            if (!t.character.MatchesSafeTravelSnapshot(t.revision, t.capacity, t.hash))
             {
-                Fail("A participant did not complete scene loading.");
+                Fail(nm, t, "Inventory changed during travel.");
                 return;
             }
-        arrived = true;
-    }
-
-    private void OnServerStopped(bool wasHost) => Close();
-
-    private void Fail(string reason)
-    {
-        if (closing)
-            return;
-        Debug.LogWarning("[CityTravel] " + reason);
-        if (!loading)
-        {
-            // A rejected or cancelled preflight never started scene loading.
-            foreach (Participant member in party)
-                if (member.requested && member.character != null && member.character.IsSpawned)
-                    member.character.CancelSafeTravelSave(token);
-            InventoryTransitionManager.UnlockParty(ids);
-            if (sourceReady != null && sourceReady.IsSpawned)
-            {
-                sourceReady.ResetReadyState();
-                sourceReady.SetQuestBlockReason(reason);
-            }
-            Close();
+            t.character.SafeAreaLocation.Value = t.destination.IsHub ? (byte)0 : (byte)1;
+            transfers.Remove(t.clientId);
+            InventoryTransitionManager.UnlockPlayer(t.clientId);
+            t.character.FinishIndividualTravel(t.token, true, "");
+            Debug.Log("[CityTravel] Arrived: player " + t.clientId + " -> " + t.destination.Location);
             return;
         }
-        NetworkManager nm = manager;
-        Close();
-        // Keep inventories locked if the scene outcome is uncertain.
-        // The preflight save preserves the safe source state.
-        if (nm != null && nm.IsListening && !nm.ShutdownInProgress)
-            nm.Shutdown();
+
+        // The player can cancel by walking away while saving.
+        if (!t.source.CanClientTravel(t.clientId) ||
+            !IsPlayerInScene(t.character.NetworkObject, t.source.gameObject.scene))
+        {
+            Fail(nm, t, "You left the portal.");
+            return;
+        }
+
+        if (!t.saveRequested && t.character.TryGetSafeTravelSnapshot(out t.revision, out t.capacity, out t.hash))
+        {
+            t.saveRequested = true;
+            t.character.RequestSafeTravelSave(t.token, t.source.Location, t.revision, t.capacity, t.hash);
+        }
+        if (!t.saved) return;
+        if (!t.character.MatchesSafeTravelSnapshot(t.revision, t.capacity, t.hash))
+        {
+            Fail(nm, t, "Saved inventory no longer matches.");
+            return;
+        }
+
+        t.warpSent = true;
+        t.deadline = Time.realtimeSinceStartup + 15f;
+        t.character.RequestIndividualWarp(t.token, t.source.Location, t.destination.Location, t.arrival);
     }
 
-    private void Close()
+    private static void Fail(NetworkManager nm, Transfer t, string reason)
     {
-        if (closing)
-            return;
-        closing = true;
-        if (manager != null)
+        transfers.Remove(t.clientId);
+        Debug.LogWarning("[CityTravel] Player " + t.clientId + ": " + reason);
+        if (!t.warpSent)
         {
-            if (manager.SceneManager != null)
-                manager.SceneManager.OnLoadEventCompleted -= OnLoadCompleted;
-            manager.OnServerStopped -= OnServerStopped;
+            if (t.character != null && t.character.IsSpawned)
+                t.character.CancelSafeTravelSave(t.token);
+            InventoryTransitionManager.UnlockPlayer(t.clientId);
+            if (t.character != null && t.character.IsSpawned)
+                t.character.FinishIndividualTravel(t.token, false, reason);
+            return;
         }
-        if (active == this)
-            active = null;
-        Destroy(gameObject);
+
+        // Unknown post-warp outcome: exact source save already exists. Never unlock
+        // or guess a location. Disconnect only that client; host failure ends session.
+        if (nm == null || !nm.IsListening || nm.ShutdownInProgress) return;
+        if (t.clientId == Unity.Netcode.NetworkManager.ServerClientId) nm.Shutdown();
+        else nm.DisconnectClient(t.clientId);
     }
 
     private void OnDestroy()
     {
-        if (!closing) Fail("Safe travel monitor was destroyed.");
+        if (instance != this) return;
+        instance = null;
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer && nm.IsListening && !nm.ShutdownInProgress)
+            foreach (var t in new List<Transfer>(transfers.Values))
+                Fail(nm, t, "Travel monitor ended.");
+        transfers.Clear();
     }
 }

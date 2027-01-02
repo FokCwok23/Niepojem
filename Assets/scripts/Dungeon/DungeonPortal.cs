@@ -132,6 +132,7 @@ public partial class DungeonPortal : NetworkBehaviour
 
         if (EntryInProgress ||
             HubReturnPortal.ReturnInProgress ||
+            SafeLocationTravel.IsLoading ||
             phase != EntryPhase.Idle ||
             SceneManager.GetActiveScene().name != "MapaHUB")
         {

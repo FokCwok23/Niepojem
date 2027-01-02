@@ -18,8 +18,7 @@ public class InventoryTransitionLock : NetworkBehaviour
         IsSpawned &&
         !IsLocked.Value &&
         !DungeonPortal.EntryInProgress &&
-        !HubReturnPortal.ReturnInProgress &&
-        !SafeLocationTravel.IsLoading;
+        !HubReturnPortal.ReturnInProgress;
 
     // ==============================
     // NETWORK LIFECYCLE

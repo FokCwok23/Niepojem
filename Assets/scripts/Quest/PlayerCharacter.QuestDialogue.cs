@@ -61,7 +61,7 @@ public partial class PlayerCharacter
         QuestNpc resolved = null;
         foreach (QuestNpc npc in FindObjectsByType<QuestNpc>(FindObjectsSortMode.None))
         {
-            if (npc.gameObject.scene != SceneManager.GetActiveScene() ||
+            if (npc.gameObject.scene != SafeLocationTravel.SceneForPlayer(this) ||
                 npc.npcId != npcId.ToString())
                 continue;
 

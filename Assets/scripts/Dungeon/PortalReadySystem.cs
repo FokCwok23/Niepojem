@@ -61,6 +61,7 @@ public class PortalReadySystem : NetworkBehaviour
     private NetworkList<ulong> readyPlayers;
     private DungeonPortal dungeonPortal;
     private HubReturnPortal returnPortal;
+    private CityPortal cityPortal;
     private static readonly HashSet<PortalReadySystem> returnPortals = new HashSet<PortalReadySystem>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -80,6 +81,7 @@ public class PortalReadySystem : NetworkBehaviour
             NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         dungeonPortal = GetComponent<DungeonPortal>();
         returnPortal = GetComponent<HubReturnPortal>();
+        cityPortal = GetComponent<CityPortal>();
     }
 
     public string QuestBlockReason => questBlockReason.Value.ToString();
@@ -130,6 +132,17 @@ public class PortalReadySystem : NetworkBehaviour
     {
         if (!IsSpawned)
             return;
+
+        // CityPortal owns W and individual transit. Never enter the party Ready pipeline.
+        if (cityPortal != null)
+        {
+            if (IsClient && Time.unscaledTime >= nextMapTextRefresh)
+            {
+                nextMapTextRefresh = Time.unscaledTime + .2f;
+                RefreshUI();
+            }
+            return;
+        }
 
         if (IsClient)
         {
@@ -184,6 +197,7 @@ public class PortalReadySystem : NetworkBehaviour
         if (player == null || !player.IsSpawned) return false;
         PlayerStats stats = player.GetComponent<PlayerStats>();
         return stats != null && stats.IsInitialized.Value && stats.IsAlive && IsPlayerInRange(player) &&
+            (!ExpeditionScenes.IsSafe(gameObject.scene.name) || SafeLocationTravel.IsPlayerInScene(player, gameObject.scene)) &&
             (returnPortal == null || IsNearestReturnPortal(player));
     }
 
@@ -230,7 +244,7 @@ public class PortalReadySystem : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleReadyRpc(RpcParams rpcParams = default)
     {
-        if (!IsServer || !IsSpawned || IsLocked.Value ||
+        if (!IsServer || !IsSpawned || IsLocked.Value || cityPortal != null ||
             (dungeonPortal != null && dungeonPortal.UsesMapSelection))
             return;
 
@@ -309,7 +323,9 @@ public class PortalReadySystem : NetworkBehaviour
             !stats.IsAlive)
             return false;
 
-        return IsPlayerInRange(player) && (returnPortal == null || IsNearestReturnPortal(player));
+        return IsPlayerInRange(player) &&
+            (!ExpeditionScenes.IsSafe(gameObject.scene.name) || SafeLocationTravel.IsPlayerInScene(player, gameObject.scene)) &&
+            (returnPortal == null || IsNearestReturnPortal(player));
     }
 
     // ==============================
@@ -478,6 +494,13 @@ public class PortalReadySystem : NetworkBehaviour
     {
         if (readyText == null)
             return;
+
+        if (cityPortal != null)
+        {
+            readyText.text = cityPortal.GetLocalPrompt();
+            readyText.color = Color.white;
+            return;
+        }
 
         if (IsLocked.Value)
         {

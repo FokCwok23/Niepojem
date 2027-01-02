@@ -463,7 +463,7 @@ public class QuestManager : MonoBehaviour
             return false;
 
         if ((type != QuestObjectiveType.Interact && type != QuestObjectiveType.RescueNPC) ||
-            source == null || source.gameObject.scene != SceneManager.GetActiveScene() ||
+            source == null || source.gameObject.scene != SafeLocationTravel.SceneForPlayer(player) ||
             !source.SupportsObjective(type) || !source.IsInRange(player.transform) ||
             !TryGetServerViewer(player, out QuestViewer viewer) || !source.CanSee(viewer))
         {
@@ -490,7 +490,7 @@ public class QuestManager : MonoBehaviour
         HashSet<ulong> currentOccupants)
     {
         if (zone == null || !zone.IsConfigured ||
-            zone.gameObject.scene != SceneManager.GetActiveScene() || !EnsureReady(out _))
+            !SafeLocationTravel.IsWorldSceneLoaded(zone.gameObject.scene) || !EnsureReady(out _))
         {
             occupants.Clear();
             return;
@@ -500,6 +500,7 @@ public class QuestManager : MonoBehaviour
         foreach (PlayerCharacter player in players)
         {
             if (player == null || !player.CanChangeQuestsServer ||
+                zone.gameObject.scene != SafeLocationTravel.SceneForPlayer(player) ||
                 !zone.Contains(player.transform.position))
                 continue;
 

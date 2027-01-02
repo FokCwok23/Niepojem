@@ -225,7 +225,7 @@ public sealed class PlayerCombat2D : NetworkBehaviour
         if (nm == null || nm.ShutdownInProgress || !IsServer || !IsSpawned || !isActiveAndEnabled || stats == null || !stats.IsInitialized.Value || !stats.IsAlive ||
             transitionLock == null || !transitionLock.CanModifyInventory ||
             DungeonPortal.EntryInProgress || HubReturnPortal.ReturnInProgress ||
-            SafeLocationTravel.IsLoading || (SessionManager.Instance != null && SessionManager.Instance.IsLeaving))
+            SafeLocationTravel.IsPlayerTraveling(OwnerClientId) || (SessionManager.Instance != null && SessionManager.Instance.IsLeaving))
             return false;
         Scene scene = SceneManager.GetActiveScene();
         if (scene.handle != sceneHandle || !ExpeditionScenes.IsGameplay(scene.name)) return false;

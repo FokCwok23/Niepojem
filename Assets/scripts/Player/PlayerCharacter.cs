@@ -146,7 +146,10 @@ public partial class PlayerCharacter : NetworkBehaviour
     {
         ResetQuestSync();
         if (IsServer)
+        {
             QuestRewardRevision.Value = 0;
+            SafeAreaLocation.Value = 0;
+        }
         ResetCharacterTransfer();
         ResetTransitionSave();
 
@@ -443,7 +446,7 @@ bool inventoryChanged =
                localReturnSavePending ||
                DungeonPortal.EntryInProgress ||
                HubReturnPortal.ReturnInProgress ||
-               SafeLocationTravel.IsLoading;
+               SafeLocationTravel.IsPlayerTraveling(OwnerClientId);
     }
 
     // ==============================

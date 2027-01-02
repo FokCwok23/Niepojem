@@ -168,8 +168,18 @@ public partial class QuestUI : MonoBehaviour
         nextRefresh = 0f;
     }
 
+    private int individualCityViewScene = -1;
+
     private void Update()
     {
+        int locationHandle = SafeLocationTravel.GetLocalGameplayScene().handle;
+        if (individualCityViewScene != locationHandle)
+        {
+            individualCityViewScene = locationHandle;
+            ClearQuestIndicators();
+            Close();
+            nextRefresh = 0f;
+        }
         PlayerCharacter local = FindLocalPlayer();
         if (local != player)
         {
@@ -326,7 +336,7 @@ public partial class QuestUI : MonoBehaviour
         float distance = float.MaxValue;
         foreach (QuestNpc npc in FindObjectsByType<QuestNpc>(FindObjectsSortMode.None))
         {
-            bool visible = npc.gameObject.scene == SceneManager.GetActiveScene() && npc.CanSee(viewer);
+            bool visible = npc.gameObject.scene == SafeLocationTravel.GetLocalGameplayScene() && npc.CanSee(viewer);
             npc.SetLocalVisibility(visible);
 
             if (!visible || !npc.IsInRange(player.transform))

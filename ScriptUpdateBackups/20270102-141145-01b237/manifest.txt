@@ -1,0 +1,6 @@
+REPLACED Assets/scripts/CityPortal.cs
+REPLACED Assets/scripts/Inventory/InventoryTransitionLock.cs
+REPLACED Assets/scripts/PlayerCharacter.SafeLocationTravel.cs
+REPLACED Assets/scripts/Dungeon/PortalReadySystem.cs
+REPLACED Assets/scripts/SafeLocationTravel.cs
+ADDED Assets/scripts/ExpeditionUpdate/Editor/IndividualCityTravelSetup.cs

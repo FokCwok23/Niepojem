@@ -48,7 +48,7 @@ public partial class QuestUI
         HashSet<QuestNpc> wanted = new HashSet<QuestNpc>();
         foreach (QuestNpc npc in FindObjectsByType<QuestNpc>(FindObjectsSortMode.None))
         {
-            if (npc.gameObject.scene != SceneManager.GetActiveScene() || !npc.CanSee(viewer))
+            if (npc.gameObject.scene != SafeLocationTravel.GetLocalGameplayScene() || !npc.CanSee(viewer))
                 continue;
 
             bool available = false;
@@ -142,7 +142,7 @@ public partial class QuestUI
             if (marker == null) continue;
 
             bool visible = false;
-            if (show && npc != null && npc.gameObject.scene == SceneManager.GetActiveScene())
+            if (show && npc != null && npc.gameObject.scene == SafeLocationTravel.GetLocalGameplayScene())
             {
                 Vector3 screenPoint = camera.WorldToScreenPoint(npc.GetPromptWorldPosition());
                 RectTransform parent = marker.Rect.parent as RectTransform;
